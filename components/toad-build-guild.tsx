@@ -1,0 +1,1001 @@
+import { useState, useEffect, useRef } from "react";
+
+const THEMES = {
+  dark:  { label:"Dark",    icon:"🌑", bg:"#080c10", surface:"#0f1418", surface2:"#141c22", border:"#1e2e3a", accent:"#5ab4ff", accent2:"#3ae0ff", accent3:"#a0d8ff", muted:"#3a4e5a", text:"#c0d8e8", text2:"#78909a", danger:"#ff4a3a", gold:"#ffd700", purple:"#a855f7", green:"#3aff8a" },
+  light: { label:"Light",   icon:"☀️", bg:"#f0f4f8", surface:"#ffffff", surface2:"#e8edf2", border:"#c8d4de", accent:"#2a7abf", accent2:"#1a9abf", accent3:"#4a8abf", muted:"#8aa0b0", text:"#1a2a38", text2:"#5a7080", danger:"#d93020", gold:"#c89000", purple:"#7a35c7", green:"#1a9040" },
+  pink:  { label:"Blossom", icon:"🌸", bg:"#fdf0f5", surface:"#ffffff", surface2:"#fce4ef", border:"#f0c0d8", accent:"#d0508a", accent2:"#e0609a", accent3:"#c04070", muted:"#d090b0", text:"#3a1428", text2:"#a06080", danger:"#d02040", gold:"#c07000", purple:"#8030b0", green:"#307040" },
+  blue:  { label:"Frost",   icon:"🧊", bg:"#eef4fc", surface:"#ffffff", surface2:"#ddeaf8", border:"#b8d0ec", accent:"#2060c0", accent2:"#1080d0", accent3:"#3070b0", muted:"#90aad0", text:"#0a1e38", text2:"#4a6880", danger:"#c03030", gold:"#a07000", purple:"#6030a0", green:"#206040" },
+};
+
+const AVATARS = ["🐸","🦎","🌿","🔮","🐛","🦊","🐺","🦁","🐉","🦋","🌊","⚡","🔥","💎","🛸"];
+const RANKS = ["ARCH","DEV","SPAWN"];
+const EMOJI_REACTIONS = ["🐸","🔥","👀","💯","🎨","⚡","🛠️","❤️"];
+
+function buildCss(t) {
+  return `
+@import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Bebas+Neue&family=DM+Sans:wght@400;500;600&display=swap');
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:${t.bg};--surface:${t.surface};--surface2:${t.surface2};--border:${t.border};--accent:${t.accent};--accent2:${t.accent2};--accent3:${t.accent3};--muted:${t.muted};--text:${t.text};--text2:${t.text2};--danger:${t.danger};--gold:${t.gold};--purple:${t.purple};--green:${t.green}}
+body{background:var(--bg);color:var(--text);font-family:'DM Sans',sans-serif}
+.app{max-width:430px;margin:0 auto;min-height:100vh;background:var(--bg)}
+.topbar{position:sticky;top:0;z-index:100;background:${t.bg}ee;backdrop-filter:blur(12px);border-bottom:1px solid var(--border);padding:12px 16px;display:flex;align-items:center;justify-content:space-between}
+.logo{font-family:'Bebas Neue',sans-serif;font-size:22px;letter-spacing:2px;color:var(--accent);display:flex;align-items:center;gap:8px}
+.avatar-pill{display:flex;align-items:center;gap:6px;background:var(--surface2);border:1px solid var(--border);border-radius:20px;padding:4px 10px 4px 4px;cursor:pointer;transition:all .15s}
+.avatar-pill:hover{border-color:var(--accent)}
+.avatar-sm{width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent2));display:flex;align-items:center;justify-content:center;font-size:15px;overflow:hidden}
+.bottomnav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:430px;z-index:100;background:${t.bg}f5;backdrop-filter:blur(16px);border-top:1px solid var(--border);display:flex;padding:8px 0 16px}
+.nav-item{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;padding:6px 4px;transition:all .2s;position:relative}
+.nav-item .ni{font-size:20px;color:var(--muted);transition:all .2s;display:flex;align-items:center;justify-content:center}
+.nav-item .nl{font-size:9px;letter-spacing:1px;font-family:'Space Mono',monospace;color:var(--muted);transition:all .2s}
+.nav-item.active .ni,.nav-item.active .nl{color:var(--accent)}
+.nav-item.active::after{content:'';position:absolute;bottom:-8px;left:50%;transform:translateX(-50%);width:4px;height:4px;border-radius:50%;background:var(--accent);box-shadow:0 0 8px var(--accent)}
+.nbadge{position:absolute;top:3px;right:12px;min-width:16px;height:16px;background:var(--danger);border-radius:8px;font-size:9px;display:flex;align-items:center;justify-content:center;font-family:'Space Mono',monospace;color:#fff;font-weight:700;padding:0 3px}
+.content{padding:16px;padding-bottom:90px}
+.sec-hdr{font-family:'Space Mono',monospace;font-size:10px;letter-spacing:2px;color:var(--muted);text-transform:uppercase;margin-bottom:12px;display:flex;align-items:center;gap:8px}
+.sec-hdr::after{content:'';flex:1;height:1px;background:var(--border)}
+.ftabs{display:flex;gap:6px;margin-bottom:14px;overflow-x:auto;scrollbar-width:none}
+.ftabs::-webkit-scrollbar{display:none}
+.ftab{flex-shrink:0;padding:5px 12px;border-radius:20px;border:1px solid var(--border);font-size:11px;font-family:'Space Mono',monospace;color:var(--text2);cursor:pointer;transition:all .15s;background:none;letter-spacing:.5px}
+.ftab.active{background:${t.accent}18;border-color:var(--accent);color:var(--accent)}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:10px;transition:all .2s}
+.card:hover{border-color:var(--muted)}
+.rank-chip{font-size:8px;font-family:'Space Mono',monospace;padding:1px 6px;border-radius:4px;letter-spacing:.5px;font-weight:700}
+.r-arch{background:${t.gold}22;color:var(--gold);border:1px solid ${t.gold}44}
+.r-dev{background:${t.purple}22;color:var(--purple);border:1px solid ${t.purple}44}
+.r-spawn{background:${t.accent}18;color:var(--accent);border:1px solid ${t.accent}33}
+.tag{font-size:9px;font-family:'Space Mono',monospace;padding:2px 7px;border-radius:4px;letter-spacing:1px;border:1px solid var(--border)}
+.tag-build{border-color:${t.accent2}55;color:var(--accent2);background:${t.accent2}0d}
+.tag-idea{border-color:${t.accent3}55;color:var(--accent3);background:${t.accent3}0d}
+.tag-game{border-color:${t.danger}55;color:var(--danger);background:${t.danger}0d}
+.tag-bug{border-color:${t.danger}88;color:var(--danger)}
+.btn-p{background:var(--accent);color:#fff;border:none;border-radius:8px;padding:8px 18px;font-family:'Space Mono',monospace;font-size:11px;font-weight:700;letter-spacing:1px;cursor:pointer;width:100%;transition:all .15s}
+.btn-p:hover{opacity:.88;transform:translateY(-1px)}
+.btn-g{background:none;border:1px solid var(--border);border-radius:6px;padding:5px 10px;color:var(--text2);font-size:12px;cursor:pointer;transition:all .15s;font-family:'DM Sans',sans-serif}
+.btn-g:hover{border-color:var(--accent);color:var(--accent)}
+.btn-d{width:100%;background:${t.danger}18;border:1px solid var(--danger);color:var(--danger);border-radius:10px;padding:11px;font-family:'Space Mono',monospace;font-size:11px;letter-spacing:1px;cursor:pointer;transition:all .15s}
+.btn-d:hover{background:var(--danger);color:#fff}
+.xp-bar{height:3px;background:var(--border);border-radius:2px;margin-top:6px;overflow:hidden}
+.xp-fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:2px}
+.live-banner{background:linear-gradient(135deg,${t.surface},${t.surface2});border:1px solid ${t.accent}44;border-radius:12px;padding:14px;margin-bottom:12px}
+.live-dot{display:inline-flex;align-items:center;gap:5px;font-size:10px;font-family:'Space Mono',monospace;color:var(--accent);letter-spacing:1px;margin-bottom:8px}
+.live-dot::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--accent);animation:pulse 1.2s infinite}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.8)}}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,0.82);backdrop-filter:blur(4px);z-index:200;display:flex;flex-direction:column;justify-content:flex-end}
+.modal{background:var(--surface);border-top:1px solid var(--border);border-radius:20px 20px 0 0;display:flex;flex-direction:column;height:92vh;overflow:hidden;max-width:430px;width:100%;margin:0 auto}
+.smodal{background:var(--surface);border-top:1px solid var(--border);border-radius:20px 20px 0 0;max-height:88vh;overflow-y:auto;max-width:430px;width:100%;margin:0 auto;padding-bottom:24px}
+.m-handle{width:36px;height:4px;background:var(--border);border-radius:2px;margin:14px auto 10px;flex-shrink:0}
+.rtabs{display:flex;border-bottom:1px solid var(--border);flex-shrink:0}
+.rtab{flex:1;padding:10px;font-family:'Space Mono',monospace;font-size:10px;letter-spacing:1px;text-align:center;cursor:pointer;color:var(--muted);border-bottom:2px solid transparent;transition:all .2s;background:none;border-top:none;border-left:none;border-right:none}
+.rtab.active{color:var(--accent);border-bottom-color:var(--accent)}
+.vid-grid{display:grid;gap:6px;padding:12px 16px;flex-shrink:0}
+.vid-tile{position:relative;border-radius:10px;overflow:hidden;aspect-ratio:4/3;background:#050810;border:2px solid var(--border);transition:border-color .3s,box-shadow .3s;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.vid-tile.speaking{border-color:var(--accent);box-shadow:0 0 14px ${t.accent}44}
+.vid-tile.mine{border-color:var(--accent2)}
+.vid-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.vid-label{position:absolute;bottom:0;left:0;right:0;background:rgba(0,0,0,.55);padding:4px 8px;font-family:'Space Mono',monospace;font-size:9px;color:var(--accent3);letter-spacing:.5px}
+.vid-label.you{color:var(--accent2)}
+.ctrl-row{display:flex;justify-content:center;gap:14px;padding:10px 16px;flex-shrink:0;border-top:1px solid var(--border)}
+.ctrl-col{display:flex;flex-direction:column;align-items:center;gap:4px}
+.ctrl-btn{width:48px;height:48px;border-radius:50%;border:1px solid var(--border);background:var(--surface2);display:flex;align-items:center;justify-content:center;font-size:18px;cursor:pointer;transition:all .15s}
+.ctrl-btn:hover{border-color:var(--accent);transform:scale(1.05)}
+.ctrl-btn.on{background:${t.accent}18;border-color:var(--accent)}
+.ctrl-lbl{font-size:8px;font-family:'Space Mono',monospace;color:var(--muted);letter-spacing:.5px}
+.chat-body{flex:1;overflow-y:auto;padding:12px 16px;display:flex;flex-direction:column;gap:10px}
+.chat-msg{display:flex;gap:8px;animation:fadeUp .2s ease}
+.chat-msg.mine{flex-direction:row-reverse}
+@keyframes fadeUp{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+.msg-ava{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0;border:1px solid var(--border);align-self:flex-end}
+.msg-col{display:flex;flex-direction:column;max-width:74%}
+.chat-msg.mine .msg-col{align-items:flex-end}
+.msg-name{font-size:9px;font-family:'Space Mono',monospace;color:var(--text2);margin-bottom:3px}
+.bubble{background:var(--surface2);border:1px solid var(--border);border-radius:12px 12px 12px 2px;padding:9px 12px;font-size:13px;line-height:1.5;color:var(--text)}
+.chat-msg.mine .bubble{background:${t.accent}18;border-color:${t.accent}33;border-radius:12px 12px 2px 12px}
+.bimg{border-radius:10px;overflow:hidden;border:1px solid var(--border);margin-top:4px}
+.tcard{background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:8px;padding:9px 11px;margin-top:4px;cursor:pointer}
+.tcard:hover{border-color:var(--accent)}
+.reactions{display:flex;gap:4px;margin-top:5px;flex-wrap:wrap}
+.rxn{background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:2px 7px;font-size:11px;cursor:pointer;transition:all .15s;display:flex;align-items:center;gap:3px}
+.rxn:hover{border-color:var(--accent)}
+.rxn.mine{border-color:${t.accent}66;background:${t.accent}14}
+.rxn-n{font-size:9px;font-family:'Space Mono',monospace;color:var(--text2)}
+.msg-time{font-size:9px;color:var(--muted);margin-top:3px;font-family:'Space Mono',monospace}
+.chat-footer{padding:10px 16px 14px;border-top:1px solid var(--border);flex-shrink:0}
+.ctools{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}
+.ctool{background:none;border:1px solid var(--border);border-radius:6px;padding:4px 9px;font-size:10px;color:var(--text2);cursor:pointer;font-family:'Space Mono',monospace;letter-spacing:.5px;transition:all .15s}
+.ctool:hover,.ctool.on{border-color:var(--accent);color:var(--accent);background:${t.accent}0f}
+.chat-row{display:flex;gap:8px;align-items:flex-end}
+.chat-inp{flex:1;background:var(--surface2);border:1px solid var(--border);border-radius:20px;padding:9px 14px;font-family:'DM Sans',sans-serif;font-size:13px;color:var(--text);outline:none;resize:none;max-height:80px;line-height:1.4}
+.chat-inp::placeholder{color:var(--muted)}
+.send-btn{width:36px;height:36px;border-radius:50%;background:var(--accent);border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:15px;flex-shrink:0;color:#fff;transition:all .15s}
+.send-btn:hover{opacity:.85;transform:scale(1.05)}
+.task-card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:8px;display:flex;align-items:flex-start;gap:10px;cursor:pointer;transition:all .2s}
+.task-card:hover{border-color:var(--muted)}
+.task-card.done{opacity:.5}
+.t-check{width:18px;height:18px;border-radius:4px;border:1.5px solid var(--muted);flex-shrink:0;margin-top:2px;display:flex;align-items:center;justify-content:center;font-size:11px;transition:all .15s}
+.t-check.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.pdot{width:6px;height:6px;border-radius:50%;flex-shrink:0;margin-top:5px}
+.p-hi{background:var(--danger)}.p-md{background:var(--accent3)}.p-lo{background:var(--muted)}
+.add-dashed{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;padding:10px;background:none;border:1px dashed var(--border);border-radius:10px;color:var(--muted);font-family:'Space Mono',monospace;font-size:11px;cursor:pointer;transition:all .15s}
+.add-dashed:hover{border-color:var(--accent);color:var(--accent)}
+.m-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:8px;display:flex;align-items:center;gap:12px;transition:all .2s}
+.m-card:hover{border-color:var(--muted);transform:translateX(2px)}
+.on-dot{width:8px;height:8px;border-radius:50%;background:var(--green);flex-shrink:0}
+.off-dot{width:8px;height:8px;border-radius:50%;background:var(--muted);flex-shrink:0}
+.s-section{padding:16px 16px 0}
+.s-label{font-family:'Space Mono',monospace;font-size:10px;letter-spacing:2px;color:var(--muted);text-transform:uppercase;margin-bottom:12px;display:flex;align-items:center;gap:8px}
+.s-label::after{content:'';flex:1;height:1px;background:var(--border)}
+.pfp-big{width:80px;height:80px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:38px;border:3px solid var(--accent);margin:0 auto 16px;background:linear-gradient(135deg,var(--surface2),var(--surface));cursor:pointer;transition:all .2s;box-shadow:0 0 20px ${t.accent}33;overflow:hidden;padding:0}
+.pfp-big:hover{transform:scale(1.05)}
+.ava-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:4px}
+.ava-opt{aspect-ratio:1;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:24px;border:2px solid var(--border);cursor:pointer;transition:all .15s;background:var(--surface2)}
+.ava-opt:hover{border-color:var(--accent);transform:scale(1.08)}
+.ava-opt.sel{border-color:var(--accent);background:${t.accent}18}
+.name-inp{width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:11px 14px;font-family:'DM Sans',sans-serif;font-size:14px;color:var(--text);outline:none;transition:border-color .15s}
+.name-inp:focus{border-color:var(--accent)}
+.name-inp::placeholder{color:var(--muted)}
+.theme-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.theme-opt{border:2px solid var(--border);border-radius:12px;padding:12px;cursor:pointer;transition:all .15s;display:flex;align-items:center;gap:10px}
+.theme-opt:hover{border-color:var(--muted)}
+.theme-opt.sel{border-color:var(--accent);background:${t.accent}0f}
+.theme-swatch{width:32px;height:32px;border-radius:8px;flex-shrink:0;border:1px solid var(--border)}
+.save-btn{display:block;margin:16px 16px 0;width:calc(100% - 32px);background:var(--accent);color:#fff;border:none;border-radius:10px;padding:13px;font-family:'Space Mono',monospace;font-size:12px;font-weight:700;letter-spacing:1px;cursor:pointer;transition:all .15s}
+.save-btn:hover{opacity:.88}
+::-webkit-scrollbar{width:3px}
+::-webkit-scrollbar-track{background:var(--bg)}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+`;
+}
+
+// ── DATA ─────────────────────────────────────────────────────
+const MEMBERS = [
+  { id:1, name:"0xRibbit",    handle:"@ribbit.base",  emoji:"🐸", rank:"ARCH",  rc:"r-arch",  skills:["Solidity","React","Base"],  online:true,  xp:87, bg:"#051828", speaking:true,  muted:false },
+  { id:2, name:"SwampDev",    handle:"@swampdev.eth", emoji:"🦎", rank:"DEV",   rc:"r-dev",   skills:["Rust","Unity","Farcaster"], online:true,  xp:62, bg:"#05102a", speaking:false, muted:false },
+  { id:3, name:"LilypadLabs", handle:"@lilypad.base", emoji:"🌿", rank:"DEV",   rc:"r-dev",   skills:["Next.js","Frames","UI/UX"], online:false, xp:54, bg:"#051820", speaking:false, muted:true  },
+  { id:4, name:"BogWitch",    handle:"@bogwitch.eth", emoji:"🔮", rank:"SPAWN", rc:"r-spawn", skills:["Pixel Art","Phaser.js"],    online:true,  xp:33, bg:"#100520", speaking:false, muted:false },
+  { id:5, name:"TadpoleTech", handle:"@tadpole.base", emoji:"🐛", rank:"SPAWN", rc:"r-spawn", skills:["Python","AI/ML"],           online:false, xp:21, bg:"#051818", speaking:false, muted:true  },
+];
+
+const TASKS_DATA = [
+  { id:1, title:"Implement wallet connect for Toad Frames",     app:"TOAD FRAMES", assignee:"0xRibbit",    priority:"high", done:false },
+  { id:2, title:"Fix collision bug on Bog Runner level 3",      app:"BOG RUNNER",  assignee:"SwampDev",    priority:"high", done:false },
+  { id:3, title:"Design onboarding screens for guild app",      app:"GUILD APP",   assignee:"LilypadLabs", priority:"med",  done:false },
+  { id:4, title:"Write Solidity for $BUILD token staking",      app:"TOKEN",       assignee:"0xRibbit",    priority:"med",  done:true  },
+  { id:5, title:"Pixel frog idle animation (4 frames)",         app:"BOG RUNNER",  assignee:"BogWitch",    priority:"low",  done:false },
+  { id:6, title:"Set up CI/CD pipeline",                        app:"GUILD APP",   assignee:"TadpoleTech", priority:"low",  done:true  },
+  { id:7, title:"Test Farcaster Frame metadata on all clients", app:"TOAD FRAMES", assignee:"LilypadLabs", priority:"med",  done:false },
+];
+
+const INIT_CHAT = [
+  { id:1, from:MEMBERS[0], mine:false, time:"2m ago", text:"Alright frogs — sprint planning. Bog Runner v0.4, who's on the collision fix?", reactions:[{e:"🐸",n:3,mine:false},{e:"🔥",n:2,mine:false}] },
+  { id:2, from:MEMBERS[1], mine:false, time:"2m ago", text:"I got it. Should be quick once I isolate the physics layer.", reactions:[] },
+  { id:3, from:MEMBERS[0], mine:false, time:"1m ago", text:"Nice. Here's last night's build:", imageType:"terminal", reactions:[{e:"👀",n:4,mine:false}], thread:{ title:"Build Log — Bog Runner v0.3.9", preview:"3 issues, 12 warnings. Physics collision registering double events on diagonal tiles...", replies:5 } },
+  { id:4, from:MEMBERS[3], mine:false, time:"1m ago", text:"Tileset done — dropping the sheet here:", imageType:"pixels", reactions:[{e:"🔥",n:6,mine:true},{e:"🎨",n:3,mine:false}] },
+  { id:5, from:MEMBERS[2], mine:false, time:"30s ago", text:"Can we also cover the onboarding flow? Mockups are ready.", reactions:[] },
+];
+
+// ── CANVAS ────────────────────────────────────────────────────
+function drawTerminal(c) {
+  const x = c.getContext("2d");
+  x.fillStyle="#050810"; x.fillRect(0,0,c.width,c.height);
+  ["#ff5f57","#febc2e","#28c840"].forEach((col,i)=>{ x.fillStyle=col; x.beginPath(); x.arc(12+i*14,12,5,0,Math.PI*2); x.fill(); });
+  x.font="11px 'Space Mono',monospace";
+  [["#3a5a7a","$ forge deploy --network base",20,34],["#5ab4ff","✓ GuildRanks deployed",20,52],["#5ab4ff","✓ BuildToken verified",20,66],["#3ae0ff","→ 0x4f2a...8b3c",20,80],["#3a5a7a","$ forge test",20,98],["#3aff8a","All 14 tests passed (2.1s)",20,112]].forEach(([col,txt,px,py])=>{ x.fillStyle=col; x.fillText(txt,px,py); });
+}
+
+function drawPixels(c) {
+  const x=c.getContext("2d");
+  x.fillStyle="#050810"; x.fillRect(0,0,c.width,c.height);
+  const pal=["#3ae0ff","#5ab4ff","#0a2a3a","#0a1a3a","#a0d8ff","#050810","#102a4a","#3aff8a"];
+  const sz=Math.floor(c.width/20);
+  for(let y=0;y<c.height;y+=sz) for(let px=0;px<c.width;px+=sz){ x.fillStyle=pal[Math.floor(Math.random()*pal.length)]; x.fillRect(px,y,sz-1,sz-1); }
+}
+
+function animateVid(canvas, member, frameRef) {
+  if(!canvas) return;
+  const x=canvas.getContext("2d"); let f=0;
+  const bg=["#051020","#071828","#081a28"]; const fg=["#1a4060","#0e2a40","#152a3a"];
+  const tick=()=>{
+    f++;
+    const g=x.createLinearGradient(0,0,canvas.width,canvas.height);
+    g.addColorStop(0,bg[f%bg.length]); g.addColorStop(1,fg[f%fg.length]);
+    x.fillStyle=g; x.fillRect(0,0,canvas.width,canvas.height);
+    x.fillStyle=`rgba(90,180,255,${0.03+0.01*Math.sin(f*.15)})`;
+    for(let y=0;y<canvas.height;y+=4) x.fillRect(0,y,canvas.width,1);
+    x.font=`${Math.floor(canvas.width*.32)}px serif`; x.textAlign="center"; x.textBaseline="middle";
+    x.fillText(member.emoji,canvas.width/2,canvas.height/2+Math.sin(f*.07)*3);
+    if(member.speaking){ const p=.5+.5*Math.sin(f*.18); x.strokeStyle=`rgba(90,180,255,${.3+.4*p})`; x.lineWidth=2+p*2; x.beginPath(); x.arc(canvas.width/2,canvas.height/2,canvas.width*.42,0,Math.PI*2); x.stroke(); }
+    frameRef.current=requestAnimationFrame(tick);
+  };
+  frameRef.current=requestAnimationFrame(tick);
+}
+
+// ── SMALL COMPONENTS ──────────────────────────────────────────
+function CanvasImg({ draw, w=340, h=130 }) {
+  const r=useRef();
+  useEffect(()=>{ if(r.current) draw(r.current); },[]);
+  return <canvas ref={r} width={w} height={h} style={{width:"100%",height:"auto",display:"block"}} />;
+}
+
+function BlueToad({ size=24 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" style={{display:"block"}}>
+      <ellipse cx="16" cy="19" rx="12" ry="9" fill="#3ab4ff"/>
+      <ellipse cx="16" cy="13" rx="9" ry="7" fill="#3ab4ff"/>
+      <ellipse cx="10" cy="9" rx="4" ry="4" fill="#5acfff"/>
+      <ellipse cx="22" cy="9" rx="4" ry="4" fill="#5acfff"/>
+      <circle cx="10" cy="9" r="2" fill="#0a1e38"/>
+      <circle cx="22" cy="9" r="2" fill="#0a1e38"/>
+      <circle cx="11" cy="8" r=".7" fill="white"/>
+      <circle cx="23" cy="8" r=".7" fill="white"/>
+      <path d="M12 22 Q16 25 20 22" stroke="#1a6eaa" strokeWidth="1.2" strokeLinecap="round" fill="none"/>
+      <ellipse cx="16" cy="21" rx="6" ry="4" fill="#7ad8ff" opacity="0.5"/>
+    </svg>
+  );
+}
+
+function ProfileTile({ member, isMine=false }) {
+  return (
+    <div className={`vid-tile${member.speaking?" speaking":""}${isMine?" mine":""}`} style={{background:isMine?"#050f1a":member.bg||"#050810"}}>
+      <div style={{width:56,height:56,borderRadius:"50%",background:isMine?"linear-gradient(135deg,var(--accent),#006a9a)":`linear-gradient(135deg,${member.bg||"#0a1a2a"},#050810)`,border:isMine?"2px solid var(--accent2)":"2px solid var(--border)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:28}}>
+        {member.emoji}
+      </div>
+      <div style={{fontFamily:"Space Mono,monospace",fontSize:9,color:isMine?"var(--accent2)":"var(--text2)",letterSpacing:.5,marginTop:6}}>{isMine?"YOU":member.name}</div>
+      <div style={{position:"absolute",top:6,right:6,background:"rgba(0,0,0,.6)",borderRadius:4,padding:"2px 5px",fontSize:10,opacity:.7}}>📷</div>
+      {member.muted&&<div style={{position:"absolute",top:6,left:6,background:"rgba(0,0,0,.6)",borderRadius:4,padding:"2px 5px",fontSize:10}}>🔇</div>}
+    </div>
+  );
+}
+
+function VideoTile({ member, isMine=false }) {
+  const r=useRef(); const fr=useRef();
+  useEffect(()=>{ animateVid(r.current,member,fr); return()=>{ if(fr.current) cancelAnimationFrame(fr.current); }; },[member]);
+  return (
+    <div className={`vid-tile${member.speaking?" speaking":""}${isMine?" mine":""}`}>
+      <canvas ref={r} width={200} height={150} className="vid-canvas"/>
+      {member.muted&&<div style={{position:"absolute",top:6,right:6,background:"rgba(0,0,0,.6)",borderRadius:4,padding:"2px 5px",fontSize:10}}>🔇</div>}
+      <div className={`vid-label${isMine?" you":""}`}>{isMine?"YOU (LIVE)":member.name}</div>
+    </div>
+  );
+}
+
+function ChatMsg({ msg, onReact, onThread }) {
+  const [picker,setPicker]=useState(false);
+  return (
+    <div className={`chat-msg${msg.mine?" mine":""}`}>
+      {!msg.mine&&<div className="msg-ava" style={{background:msg.from.bg||"#0a1a2a"}}>{msg.from.emoji}</div>}
+      <div className="msg-col">
+        {!msg.mine&&<div className="msg-name">{msg.from.name} · <span className={`rank-chip ${msg.from.rc}`}>{msg.from.rank}</span></div>}
+        {msg.text&&<div className="bubble">{msg.text}</div>}
+        {msg.imageType&&<div className="bimg"><CanvasImg draw={msg.imageType==="terminal"?drawTerminal:drawPixels} w={260} h={110}/></div>}
+        {msg.thread&&(
+          <div className="tcard" onClick={()=>onThread(msg.thread)}>
+            <div style={{fontFamily:"Space Mono,monospace",fontSize:9,color:"var(--accent)",letterSpacing:1,marginBottom:4}}>📌 THREAD</div>
+            <div style={{fontSize:12,fontWeight:600,marginBottom:3,color:"var(--text)"}}>{msg.thread.title}</div>
+            <div style={{fontSize:11,color:"var(--text2)",lineHeight:1.4}}>{msg.thread.preview}</div>
+            <div style={{fontSize:10,fontFamily:"Space Mono,monospace",color:"var(--muted)",marginTop:5}}>↩ {msg.thread.replies} replies · tap to open</div>
+          </div>
+        )}
+        <div className="reactions">
+          {(msg.reactions||[]).map((r,i)=>(
+            <div key={i} className={`rxn${r.mine?" mine":""}`} onClick={()=>onReact(msg.id,r.e)}>{r.e}<span className="rxn-n">{r.n}</span></div>
+          ))}
+          <div className="rxn" onClick={()=>setPicker(v=>!v)}>＋</div>
+        </div>
+        {picker&&(
+          <div style={{display:"flex",gap:4,flexWrap:"wrap",marginTop:4,background:"var(--surface2)",border:"1px solid var(--border)",borderRadius:8,padding:6}}>
+            {EMOJI_REACTIONS.map(e=><span key={e} style={{cursor:"pointer",fontSize:16}} onClick={()=>{onReact(msg.id,e);setPicker(false);}}>{e}</span>)}
+          </div>
+        )}
+        <div className="msg-time">{msg.time}</div>
+      </div>
+      {msg.mine&&<div className="msg-ava" style={{background:"#0a2a3a"}}>🐸</div>}
+    </div>
+  );
+}
+
+// ── SETTINGS ─────────────────────────────────────────────────
+function Settings({ profile, theme, onSave, onClose }) {
+  const [name,  setName]  = useState(profile.name);
+  const [emoji, setEmoji] = useState(profile.emoji);
+  const [rank,  setRank]  = useState(profile.rank);
+  const [photo, setPhoto] = useState(profile.photo||null);
+  const [thm,   setThm]   = useState(theme);
+  const [tab,   setTab]   = useState(profile.photo?"photo":"emoji");
+  const [saved, setSaved] = useState(false);
+  const fileRef = useRef(null);
+
+  const handlePhoto = e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => { setPhoto(ev.target.result); setTab("photo"); };
+    reader.readAsDataURL(file);
+  };
+
+  const save = () => {
+    onSave({ name, emoji, rank, photo: tab==="photo"?photo:null, theme:thm });
+    setSaved(true);
+    setTimeout(()=>{ setSaved(false); onClose(); },700);
+  };
+
+  return (
+    <div className="overlay" onClick={onClose}>
+      <div className="smodal" onClick={e=>e.stopPropagation()}>
+        <div className="m-handle"/>
+        <div style={{padding:"0 16px 14px",borderBottom:"1px solid var(--border)"}}>
+          <div style={{fontFamily:"Bebas Neue,sans-serif",fontSize:22,letterSpacing:2,color:"var(--accent)"}}>SETTINGS</div>
+          <div style={{fontSize:12,color:"var(--text2)"}}>Profile & appearance</div>
+        </div>
+
+        <div className="s-section">
+          <div className="s-label">PROFILE PICTURE</div>
+          <label style={{display:"block",textAlign:"center",marginBottom:12,cursor:"pointer"}}>
+            <div className="pfp-big" style={{margin:"0 auto 8px"}}>
+              {tab==="photo"&&photo
+                ? <img src={photo} alt="pfp" style={{width:"100%",height:"100%",objectFit:"cover",borderRadius:"50%"}}/>
+                : <span style={{fontSize:38}}>{emoji}</span>}
+            </div>
+            <div style={{fontSize:11,color:"var(--text2)",fontFamily:"Space Mono,monospace"}}>tap circle to upload photo</div>
+            <input type="file" accept="image/*" style={{display:"none"}} onChange={handlePhoto}/>
+          </label>
+          <input ref={fileRef} type="file" accept="image/*" style={{display:"none"}} onChange={handlePhoto}/>
+
+          {/* Visible label wrapping a real file input — works on all mobile browsers */}
+          <label style={{display:"flex",alignItems:"center",justifyContent:"center",gap:8,width:"100%",padding:"10px",marginBottom:12,borderRadius:6,border:"1px dashed var(--border)",color:"var(--text2)",fontFamily:"DM Sans,sans-serif",fontSize:12,cursor:"pointer",transition:"all .15s"}}
+            onMouseOver={e=>e.currentTarget.style.borderColor="var(--accent)"}
+            onMouseOut={e=>e.currentTarget.style.borderColor="var(--border)"}>
+            📷 UPLOAD PHOTO
+            <input type="file" accept="image/*" capture="user" style={{display:"none"}} onChange={handlePhoto}/>
+          </label>
+          <div style={{display:"flex",gap:6,marginBottom:12}}>
+            <button className={`ftab${tab==="photo"?" active":""}`} style={{flex:1}} onClick={()=>setTab("photo")} disabled={!photo}>{photo?"✓ USE PHOTO":"NO PHOTO YET"}</button>
+            <button className={`ftab${tab==="emoji"?" active":""}`} style={{flex:1}} onClick={()=>setTab("emoji")}>USE EMOJI</button>
+          </div>
+          {tab==="emoji"&&(
+            <div className="ava-grid">
+              {AVATARS.map(a=><div key={a} className={`ava-opt${emoji===a?" sel":""}`} onClick={()=>setEmoji(a)}>{a}</div>)}
+            </div>
+          )}
+          {tab==="photo"&&photo&&(
+            <div style={{display:"flex",alignItems:"center",gap:10,background:"var(--surface2)",border:"1px solid var(--border)",borderRadius:10,padding:"10px 12px",marginBottom:12}}>
+              <img src={photo} alt="pfp" style={{width:40,height:40,borderRadius:"50%",objectFit:"cover",border:"2px solid var(--accent)"}}/>
+              <div style={{flex:1}}><div style={{fontSize:12,fontWeight:600,color:"var(--text)"}}>Photo uploaded</div><div style={{fontSize:10,color:"var(--text2)"}}>Tap upload to change</div></div>
+              <button className="btn-g" style={{fontSize:11,color:"var(--danger)",borderColor:"var(--danger)"}} onClick={()=>{ setPhoto(null); setTab("emoji"); }}>✕</button>
+            </div>
+          )}
+        </div>
+
+        <div className="s-section" style={{marginTop:16}}>
+          <div className="s-label">DISPLAY NAME</div>
+          <input className="name-inp" value={name} onChange={e=>setName(e.target.value)} placeholder="Your handle..." maxLength={20}/>
+        </div>
+
+        <div className="s-section" style={{marginTop:16}}>
+          <div className="s-label">RANK</div>
+          <div style={{display:"flex",gap:8}}>
+            {RANKS.map(r=><button key={r} className={`ftab${rank===r?" active":""}`} style={{flex:1}} onClick={()=>setRank(r)}>{r}</button>)}
+          </div>
+        </div>
+
+        <div className="s-section" style={{marginTop:16}}>
+          <div className="s-label">THEME</div>
+          <div className="theme-grid">
+            {Object.entries(THEMES).map(([key,th])=>(
+              <div key={key} className={`theme-opt${thm===key?" sel":""}`} onClick={()=>setThm(key)}>
+                <div className="theme-swatch" style={{background:`linear-gradient(135deg,${th.bg} 50%,${th.accent} 50%)`,borderColor:th.border}}/>
+                <div>
+                  <div style={{fontSize:13,fontWeight:600,color:"var(--text)"}}>{th.icon} {th.label}</div>
+                  <div style={{fontSize:10,fontFamily:"Space Mono,monospace",color:"var(--text2)",marginTop:2}}>{key==="dark"?"Default dark":key==="light"?"Clean & bright":key==="pink"?"Soft blossom":"Cool frost"}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <button className="save-btn" onClick={save}>{saved?"✓ SAVED!":"SAVE CHANGES"}</button>
+      </div>
+    </div>
+  );
+}
+
+// ── CREATE ROOM MODAL ─────────────────────────────────────────
+function CreateRoomModal({ onClose, onCreate }) {
+  const [name,  setName]  = useState("");
+  const [type,  setType]  = useState("voice");
+  const [topic, setTopic] = useState("");
+
+  const create = () => {
+    if(!name.trim()) return;
+    onCreate({ name:name.trim(), type, topic:topic.trim() });
+    onClose();
+  };
+
+  return (
+    <div className="overlay" onClick={onClose}>
+      <div className="smodal" onClick={e=>e.stopPropagation()}>
+        <div className="m-handle"/>
+        <div style={{padding:"0 16px 14px",borderBottom:"1px solid var(--border)"}}>
+          <div style={{fontFamily:"Bebas Neue,sans-serif",fontSize:22,letterSpacing:2,color:"var(--accent)"}}>CREATE ROOM</div>
+          <div style={{fontSize:12,color:"var(--text2)"}}>Start a new session</div>
+        </div>
+        <div className="s-section" style={{marginTop:16}}>
+          <div className="s-label">ROOM NAME</div>
+          <input className="name-inp" value={name} onChange={e=>setName(e.target.value)} placeholder="e.g. Design Review, Bug Bash..." maxLength={40} autoFocus/>
+        </div>
+        <div className="s-section" style={{marginTop:16}}>
+          <div className="s-label">TYPE</div>
+          <div style={{display:"flex",gap:8}}>
+            {[["voice","🎙️ VOICE"],["video","📹 VIDEO"]].map(([v,l])=>(
+              <button key={v} className={`ftab${type===v?" active":""}`} style={{flex:1}} onClick={()=>setType(v)}>{l}</button>
+            ))}
+          </div>
+        </div>
+        <div className="s-section" style={{marginTop:16}}>
+          <div className="s-label">TOPIC <span style={{color:"var(--muted)",fontFamily:"DM Sans,sans-serif",fontSize:10,letterSpacing:0,textTransform:"none"}}>(optional)</span></div>
+          <input className="name-inp" value={topic} onChange={e=>setTopic(e.target.value)} placeholder="What are you working on?" maxLength={80}/>
+        </div>
+        <div style={{padding:"20px 16px 0",display:"flex",gap:8}}>
+          <button className="btn-g" style={{flex:1,padding:12}} onClick={onClose}>CANCEL</button>
+          <button className="btn-p" style={{flex:2,opacity:name.trim()?"1":"0.4",cursor:name.trim()?"pointer":"default"}} onClick={create}>🚀 START ROOM</button>
+        </div>
+        <div style={{height:16}}/>
+      </div>
+    </div>
+  );
+}
+
+// ── ADD TASK MODAL ────────────────────────────────────────────
+function AddTaskModal({ projects, onClose, onCreate }) {
+  const [title,    setTitle]    = useState("");
+  const [app,      setApp]      = useState(projects[0]?.id||"GUILD APP");
+  const [assignee, setAssignee] = useState(MEMBERS[0].name);
+  const [priority, setPriority] = useState("med");
+
+  const create = () => {
+    if(!title.trim()) return;
+    onCreate({ id:Date.now(), title:title.trim(), app, assignee, priority, done:false });
+    onClose();
+  };
+
+  return (
+    <div className="overlay" onClick={onClose}>
+      <div className="smodal" onClick={e=>e.stopPropagation()}>
+        <div className="m-handle"/>
+        <div style={{padding:"0 16px 14px",borderBottom:"1px solid var(--border)"}}>
+          <div style={{fontFamily:"Bebas Neue,sans-serif",fontSize:22,letterSpacing:2,color:"var(--accent)"}}>ADD TASK</div>
+          <div style={{fontSize:12,color:"var(--text2)"}}>Add a new task to the board</div>
+        </div>
+        <div className="s-section" style={{marginTop:16}}>
+          <div className="s-label">TASK TITLE</div>
+          <input className="name-inp" value={title} onChange={e=>setTitle(e.target.value)} placeholder="What needs to be done?" maxLength={80} autoFocus/>
+        </div>
+        <div className="s-section" style={{marginTop:16}}>
+          <div className="s-label">PROJECT</div>
+          <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+            {projects.map(p=>(
+              <button key={p.id} className={`ftab${app===p.id?" active":""}`} onClick={()=>setApp(p.id)}>{p.icon} {p.name}</button>
+            ))}
+          </div>
+        </div>
+        <div className="s-section" style={{marginTop:16}}>
+          <div className="s-label">ASSIGNEE</div>
+          <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+            {MEMBERS.map(m=>(
+              <button key={m.id} className={`ftab${assignee===m.name?" active":""}`} onClick={()=>setAssignee(m.name)}>{m.emoji} {m.name}</button>
+            ))}
+          </div>
+        </div>
+        <div className="s-section" style={{marginTop:16}}>
+          <div className="s-label">PRIORITY</div>
+          <div style={{display:"flex",gap:8}}>
+            {[["high","🔴 HIGH"],["med","🟡 MED"],["low","⚪ LOW"]].map(([v,l])=>(
+              <button key={v} className={`ftab${priority===v?" active":""}`} style={{flex:1}} onClick={()=>setPriority(v)}>{l}</button>
+            ))}
+          </div>
+        </div>
+        <div style={{padding:"20px 16px 0",display:"flex",gap:8}}>
+          <button className="btn-g" style={{flex:1,padding:12}} onClick={onClose}>CANCEL</button>
+          <button className="btn-p" style={{flex:2,opacity:title.trim()?"1":"0.4",cursor:title.trim()?"pointer":"default"}} onClick={create}>✅ ADD TASK</button>
+        </div>
+        <div style={{height:16}}/>
+      </div>
+    </div>
+  );
+}
+
+// ── VOICE ROOM ────────────────────────────────────────────────
+function VoiceRoom({ onClose, profile }) {
+  const [rtab,     setRtab]     = useState("video");
+  const [mic,      setMic]      = useState(true);
+  const [cam,      setCam]      = useState(false);
+  const [camPeers, setCamPeers] = useState([]);
+  const audioPeers = [MEMBERS[2], MEMBERS[3], MEMBERS[4]];
+  const [msgs,  setMsgs]  = useState(INIT_CHAT);
+  const [input, setInput] = useState("");
+  const [mode,  setMode]  = useState("text");
+  const [thread,setThread]= useState(null);
+  const endRef = useRef();
+
+  useEffect(()=>{
+    const t1=setTimeout(()=>setCamPeers(p=>[...p,MEMBERS[0]]),1200);
+    const t2=setTimeout(()=>setCamPeers(p=>[...p,MEMBERS[1]]),2600);
+    return()=>{ clearTimeout(t1); clearTimeout(t2); };
+  },[]);
+
+  useEffect(()=>{ endRef.current?.scrollIntoView({behavior:"smooth"}); },[msgs]);
+
+  const me={...MEMBERS[0],name:profile.name,emoji:profile.emoji,speaking:false,muted:!mic};
+  const totalCam=camPeers.length+(cam?1:0);
+  const cols=totalCam<=1?"1fr":"1fr 1fr";
+
+  const send=()=>{
+    const txt=input.trim(); if(!txt&&mode==="text") return;
+    const base={id:Date.now(),from:{...me,rc:"r-arch"},mine:true,time:"now",reactions:[]};
+    if(mode==="text")   setMsgs(m=>[...m,{...base,text:txt}]);
+    if(mode==="image")  setMsgs(m=>[...m,{...base,text:txt||undefined,imageType:"terminal"}]);
+    if(mode==="thread") setMsgs(m=>[...m,{...base,text:txt||undefined,thread:{title:`Thread: ${txt||"New topic"}`,preview:"Started by you just now.",replies:0}}]);
+    setInput("");
+  };
+
+  const react=(id,e)=>setMsgs(m=>m.map(msg=>{
+    if(msg.id!==id) return msg;
+    const rxns=msg.reactions||[]; const ex=rxns.find(r=>r.e===e);
+    if(ex) return{...msg,reactions:rxns.map(r=>r.e===e?{...r,n:r.n+(r.mine?-1:1),mine:!r.mine}:r).filter(r=>r.n>0)};
+    return{...msg,reactions:[...rxns,{e,n:1,mine:true}]};
+  }));
+
+  const onKey=e=>{ if(e.key==="Enter"&&!e.shiftKey){ e.preventDefault(); send(); } };
+
+  if(thread) return(
+    <div className="overlay" onClick={()=>setThread(null)}>
+      <div className="modal" onClick={e=>e.stopPropagation()}>
+        <div className="m-handle"/>
+        <div style={{padding:"0 16px 12px",borderBottom:"1px solid var(--border)",flexShrink:0}}>
+          <button className="btn-g" style={{marginBottom:8,fontSize:11}} onClick={()=>setThread(null)}>← Back</button>
+          <div style={{fontFamily:"Bebas Neue,sans-serif",fontSize:18,letterSpacing:2,color:"var(--accent)"}}>{thread.title}</div>
+          <div style={{fontSize:12,color:"var(--text2)"}}>{thread.replies} replies</div>
+        </div>
+        <div className="chat-body">
+          <div style={{background:"var(--surface2)",border:"1px solid var(--border)",borderLeft:"3px solid var(--accent)",borderRadius:8,padding:"10px 12px"}}>
+            <div style={{fontSize:11,color:"var(--text2)",lineHeight:1.5}}>{thread.preview}</div>
+          </div>
+          <div style={{textAlign:"center",color:"var(--muted)",fontFamily:"Space Mono,monospace",fontSize:10,padding:"24px 0"}}>Connect signaling server to see live replies</div>
+        </div>
+        <div className="chat-footer">
+          <div className="chat-row">
+            <textarea className="chat-inp" rows={1} placeholder="Reply to thread..." value={input} onChange={e=>setInput(e.target.value)} onKeyDown={onKey}/>
+            <button className="send-btn" onClick={send}>↑</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
+  return(
+    <div className="overlay" onClick={onClose}>
+      <div className="modal" onClick={e=>e.stopPropagation()}>
+        <div className="m-handle"/>
+        <div style={{padding:"0 16px 10px",flexShrink:0}}>
+          <div className="live-dot">LIVE</div>
+          <div style={{fontFamily:"Bebas Neue,sans-serif",fontSize:20,letterSpacing:2,color:"var(--accent)"}}>TOAD BUILD GUILD</div>
+          <div style={{fontSize:12,color:"var(--text2)"}}>Sprint Planning — Bog Runner v0.4</div>
+        </div>
+        <div className="rtabs">
+          {[["video","📹 VIDEO"],["chat","💬 CHAT"]].map(([v,l])=>(
+            <button key={v} className={`rtab${rtab===v?" active":""}`} onClick={()=>setRtab(v)}>{l}</button>
+          ))}
+        </div>
+
+        {rtab==="video"&&(
+          <>
+            <div className="vid-grid" style={{gridTemplateColumns:cols}}>
+              {camPeers.map(m=><VideoTile key={m.id} member={m}/>)}
+              {cam?<VideoTile member={me} isMine/>:<ProfileTile member={me} isMine/>}
+              {audioPeers.map(m=><ProfileTile key={m.id} member={m}/>)}
+            </div>
+            <div className="ctrl-row">
+              {[
+                {icon:mic?"🎙️":"🔇",label:mic?"MIC ON":"MUTED",on:mic,fn:()=>setMic(v=>!v)},
+                {icon:cam?"📹":"📷",label:cam?"CAM ON":"CAM OFF",on:cam,fn:()=>setCam(v=>!v)},
+                {icon:"🖥️",label:"SCREEN",on:false,fn:()=>{}},
+                {icon:"💬",label:"CHAT",on:false,fn:()=>setRtab("chat")},
+              ].map((c,i)=>(
+                <div key={i} className="ctrl-col">
+                  <button className={`ctrl-btn${c.on?" on":""}`} onClick={c.fn}>{c.icon}</button>
+                  <span className="ctrl-lbl">{c.label}</span>
+                </div>
+              ))}
+            </div>
+            <button className="btn-d" style={{margin:"0 16px 20px"}} onClick={onClose}>🐸 LEAVE ROOM</button>
+          </>
+        )}
+
+        {rtab==="chat"&&(
+          <>
+            <div className="chat-body">
+              {msgs.map(m=><ChatMsg key={m.id} msg={m} onReact={react} onThread={setThread}/>)}
+              <div ref={endRef}/>
+            </div>
+            <div className="chat-footer">
+              <div className="ctools">
+                {[["text","✏️ TEXT"],["image","🖼️ IMAGE"],["thread","📌 THREAD"]].map(([v,l])=>(
+                  <button key={v} className={`ctool${mode===v?" on":""}`} onClick={()=>setMode(v)}>{l}</button>
+                ))}
+                <button className="ctool">📎 FILE</button>
+              </div>
+              {mode==="image"&&<div style={{background:"var(--surface2)",border:"1px solid var(--border)",borderRadius:8,padding:"6px 10px",marginBottom:8,fontSize:11,color:"var(--text2)"}}>🖼️ Add a caption — real upload drops in on deploy.</div>}
+              {mode==="thread"&&<div style={{background:"var(--surface2)",border:"1px solid var(--border)",borderRadius:8,padding:"6px 10px",marginBottom:8,fontSize:11,color:"var(--text2)"}}>📌 Your message becomes a threaded topic.</div>}
+              <div className="chat-row">
+                <textarea className="chat-inp" rows={1} placeholder={mode==="image"?"Add a caption...":mode==="thread"?"Thread title...":"Say something, frog..."} value={input} onChange={e=>setInput(e.target.value)} onKeyDown={onKey}/>
+                <button className="send-btn" onClick={send}>↑</button>
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── FEED ─────────────────────────────────────────────────────
+function Feed({ onRoom, profile }) {
+  const [posts, setPosts] = useState([
+    {id:1,member:MEMBERS[0],time:"3m ago",tag:"build",body:"Just shipped the Base attestation system for guild ranks. Every rank is now onchain 🐸⛓️",hasImg:true,imgType:"terminal",likes:14,comments:6,liked:false},
+    {id:2,member:MEMBERS[1],time:"22m ago",tag:"idea",body:"What if we built a mini on-chain game where you stake $BUILD to compete in builder challenges?",hasImg:false,likes:31,comments:12,liked:false},
+    {id:3,member:MEMBERS[2],time:"1h ago",tag:"build",body:"Toad Frames v0.3 is live. Mint a Toad NFT directly from a Farcaster cast.",hasImg:false,likes:19,comments:8,liked:false},
+    {id:4,member:MEMBERS[3],time:"2h ago",tag:"game",body:"New pixel art tileset for Bog Runner done. 48×48 sprites, swamp aesthetic 👾",hasImg:true,imgType:"pixels",likes:26,comments:5,liked:false},
+  ]);
+  const [filter,  setFilter]  = useState("all");
+  const [compose, setCompose] = useState("");
+  const [ptag,    setPtag]    = useState("build");
+  const filtered=filter==="all"?posts:posts.filter(p=>p.tag===filter);
+
+  return (
+    <>
+      <div className="live-banner">
+        <div className="live-dot">LIVE SESSION ACTIVE</div>
+        <div style={{fontSize:15,fontWeight:600,marginBottom:6}}>Sprint Planning — Bog Runner v0.4</div>
+        <div style={{display:"flex",alignItems:"center",marginBottom:12}}>
+          {MEMBERS.slice(0,4).map((m,i)=>(
+            <div key={i} style={{width:28,height:28,borderRadius:"50%",border:"2px solid var(--bg)",background:m.bg,display:"flex",alignItems:"center",justifyContent:"center",fontSize:13,marginRight:-6}}>{m.emoji}</div>
+          ))}
+          <span style={{fontSize:11,color:"var(--text2)",fontFamily:"Space Mono,monospace",marginLeft:14}}>+{MEMBERS.length} frogs</span>
+        </div>
+        <button className="btn-p" onClick={onRoom}>🎙️ JOIN ROOM</button>
+      </div>
+
+      <div className="card" style={{display:"flex",flexDirection:"column",gap:10}}>
+        <div style={{display:"flex",gap:10,alignItems:"flex-start"}}>
+          <div style={{width:34,height:34,borderRadius:"50%",background:"linear-gradient(135deg,var(--accent),var(--accent2))",display:"flex",alignItems:"center",justifyContent:"center",fontSize:18,flexShrink:0,overflow:"hidden"}}>
+            {profile.photo?<img src={profile.photo} alt="pfp" style={{width:"100%",height:"100%",objectFit:"cover"}}/>:profile.emoji}
+          </div>
+          <textarea style={{background:"none",border:"none",color:"var(--text)",fontFamily:"DM Sans,sans-serif",fontSize:14,resize:"none",width:"100%",outline:"none",minHeight:60}} placeholder="Ship something, share an idea, report a bug..." value={compose} onChange={e=>setCompose(e.target.value)}/>
+        </div>
+        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",borderTop:"1px solid var(--border)",paddingTop:10}}>
+          <div style={{display:"flex",gap:6}}>
+            {[["build","BUILD"],["idea","IDEA"],["game","GAME"],["bug","BUG"]].map(([t,l])=>(
+              <button key={t} className="btn-g" style={ptag===t?{borderColor:"var(--accent)",color:"var(--accent)"}:{}} onClick={()=>setPtag(t)}>{l}</button>
+            ))}
+          </div>
+          <button className="btn-p" style={{width:"auto",padding:"7px 16px"}} onClick={()=>{ if(!compose.trim()) return; setPosts(p=>[{id:Date.now(),member:{...MEMBERS[0],name:profile.name,emoji:profile.emoji},time:"now",tag:ptag,body:compose,hasImg:false,likes:0,comments:0,liked:false},...p]); setCompose(""); }}>DEPLOY</button>
+        </div>
+      </div>
+
+      <div className="ftabs">
+        {[["all","ALL"],["build","BUILDS"],["idea","IDEAS"],["game","GAMES"],["bug","BUGS"]].map(([v,l])=>(
+          <button key={v} className={`ftab${filter===v?" active":""}`} onClick={()=>setFilter(v)}>{l}</button>
+        ))}
+      </div>
+      <div className="sec-hdr">RECENT DROPS</div>
+
+      {filtered.map(post=>(
+        <div key={post.id} className="card">
+          <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:10}}>
+            <div style={{width:36,height:36,borderRadius:"50%",background:post.member.bg||"#0a1a2a",display:"flex",alignItems:"center",justifyContent:"center",fontSize:16,flexShrink:0}}>{post.member.emoji}</div>
+            <div style={{flex:1}}>
+              <div style={{fontSize:13,fontWeight:600,display:"flex",alignItems:"center",gap:6}}>{post.member.name}<span className="rank-chip r-arch">ARCH</span></div>
+              <div style={{display:"flex",alignItems:"center",gap:8}}>
+                <span style={{fontSize:11,color:"var(--text2)",fontFamily:"Space Mono,monospace"}}>{post.time}</span>
+                <span className={`tag tag-${post.tag}`}>{post.tag.toUpperCase()}</span>
+              </div>
+            </div>
+          </div>
+          <div style={{fontSize:14,lineHeight:1.55,color:"var(--text)",marginBottom:12}}>{post.body}</div>
+          {post.hasImg&&<div style={{borderRadius:8,border:"1px solid var(--border)",marginBottom:12,overflow:"hidden"}}><CanvasImg draw={post.imgType==="terminal"?drawTerminal:drawPixels}/></div>}
+          <div style={{display:"flex",gap:4}}>
+            <button style={{display:"flex",alignItems:"center",gap:4,background:"none",border:"1px solid transparent",borderRadius:6,padding:"5px 9px",color:post.liked?"var(--accent)":"var(--text2)",fontSize:12,cursor:"pointer"}} onClick={()=>setPosts(p=>p.map(x=>x.id===post.id?{...x,liked:!x.liked}:x))}>{post.liked?"🐸":"🤍"} {post.likes+(post.liked?1:0)}</button>
+            <button style={{display:"flex",alignItems:"center",gap:4,background:"none",border:"1px solid transparent",borderRadius:6,padding:"5px 9px",color:"var(--text2)",fontSize:12,cursor:"pointer"}}>💬 {post.comments}</button>
+            <button style={{display:"flex",alignItems:"center",gap:4,background:"none",border:"1px solid transparent",borderRadius:6,padding:"5px 9px",color:"var(--text2)",fontSize:12,cursor:"pointer"}}>↗ Share</button>
+          </div>
+        </div>
+      ))}
+    </>
+  );
+}
+
+const DEFAULT_PROJECTS = [
+  { id:"GUILD APP",   icon:"⚙️", name:"GUILD APP" },
+  { id:"BOG RUNNER",  icon:"🎮", name:"BOG RUNNER" },
+  { id:"TOAD FRAMES", icon:"🖼️", name:"TOAD FRAMES" },
+  { id:"TOKEN",       icon:"🪙", name:"TOKEN" },
+];
+
+const PROJECT_ICONS = ["⚙️","🎮","🖼️","🪙","🚀","🛠️","🎨","🔮","🌿","⚡","💎","🐸"];
+
+function ManageProjectsModal({ projects, onClose, onAdd, onRemove }) {
+  const [name, setName] = useState("");
+  const [icon, setIcon] = useState("🚀");
+
+  const add = () => {
+    if (!name.trim()) return;
+    onAdd({ id: name.trim().toUpperCase(), icon, name: name.trim().toUpperCase() });
+    setName(""); setIcon("🚀");
+  };
+
+  return (
+    <div className="overlay" onClick={onClose}>
+      <div className="smodal" onClick={e=>e.stopPropagation()}>
+        <div className="m-handle"/>
+        <div style={{padding:"0 16px 14px",borderBottom:"1px solid var(--border)"}}>
+          <div style={{fontFamily:"Bebas Neue,sans-serif",fontSize:22,letterSpacing:2,color:"var(--accent)"}}>MANAGE PROJECTS</div>
+          <div style={{fontSize:12,color:"var(--text2)"}}>Add or remove projects from the board</div>
+        </div>
+
+        {/* existing projects */}
+        <div className="s-section" style={{marginTop:16}}>
+          <div className="s-label">ACTIVE PROJECTS</div>
+          {projects.map(p=>(
+            <div key={p.id} style={{display:"flex",alignItems:"center",gap:10,padding:"10px 0",borderBottom:"1px solid var(--border)"}}>
+              <span style={{fontSize:20}}>{p.icon}</span>
+              <span style={{flex:1,fontFamily:"Space Mono,monospace",fontSize:12,color:"var(--text)"}}>{p.name}</span>
+              <button className="btn-g" style={{fontSize:11,color:"var(--danger)",borderColor:"var(--danger)"}} onClick={()=>onRemove(p.id)}>REMOVE</button>
+            </div>
+          ))}
+        </div>
+
+        {/* add new */}
+        <div className="s-section" style={{marginTop:16}}>
+          <div className="s-label">ADD NEW PROJECT</div>
+          <input className="name-inp" value={name} onChange={e=>setName(e.target.value)} placeholder="Project name..." maxLength={30} style={{marginBottom:12}}/>
+          <div className="s-label" style={{marginBottom:8}}>PICK AN ICON</div>
+          <div style={{display:"grid",gridTemplateColumns:"repeat(6,1fr)",gap:8,marginBottom:16}}>
+            {PROJECT_ICONS.map(i=>(
+              <div key={i} onClick={()=>setIcon(i)} style={{aspectRatio:"1",borderRadius:8,border:`2px solid ${icon===i?"var(--accent)":"var(--border)"}`,background:icon===i?"var(--accent)18":"var(--surface2)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:22,cursor:"pointer",transition:"all .15s"}}>{i}</div>
+            ))}
+          </div>
+          <button className="btn-p" style={{opacity:name.trim()?"1":"0.4",cursor:name.trim()?"pointer":"default"}} onClick={add}>+ ADD PROJECT</button>
+        </div>
+
+        <div style={{padding:"16px 16px 0"}}>
+          <button className="btn-g" style={{width:"100%",padding:12}} onClick={onClose}>DONE</button>
+        </div>
+        <div style={{height:16}}/>
+      </div>
+    </div>
+  );
+}
+
+function Board() {
+  const [tasks,    setTasks]    = useState(()=>{ try{ const s=localStorage.getItem("toad_tasks"); return s?JSON.parse(s):TASKS_DATA; }catch{ return TASKS_DATA; } });
+  const [projects, setProjects] = useState(()=>{ try{ const s=localStorage.getItem("toad_projects"); return s?JSON.parse(s):DEFAULT_PROJECTS; }catch{ return DEFAULT_PROJECTS; } });
+  const [filter,   setFilter]   = useState("all");
+  const [showAdd,  setShowAdd]  = useState(false);
+  const [showMgr,  setShowMgr]  = useState(false);
+
+  const saveTasks = t => { setTasks(t); try{ localStorage.setItem("toad_tasks",JSON.stringify(t)); }catch{} };
+  const saveProjects = p => { setProjects(p); try{ localStorage.setItem("toad_projects",JSON.stringify(p)); }catch{} };
+
+  const toggle  = id   => saveTasks(tasks.map(x=>x.id===id?{...x,done:!x.done}:x));
+  const addTask = task => saveTasks([...tasks, task]);
+  const addProject = p => { if(!projects.find(x=>x.id===p.id)) saveProjects([...projects,p]); };
+  const removeProject = id => { saveProjects(projects.filter(p=>p.id!==id)); saveTasks(tasks.filter(t=>t.app!==id)); };
+
+  const filtered = filter==="all"?tasks:filter==="todo"?tasks.filter(t=>!t.done):tasks.filter(t=>t.done);
+  const done = tasks.filter(t=>t.done).length;
+
+  return (
+    <>
+      <div className="sec-hdr">BULLETIN BOARD</div>
+      <div className="ftabs">
+        {[["all","ALL"],["todo","TODO"],["done","DONE"]].map(([v,l])=>(
+          <button key={v} className={`ftab${filter===v?" active":""}`} onClick={()=>setFilter(v)}>{l}</button>
+        ))}
+      </div>
+
+      <div className="card" style={{marginBottom:16}}>
+        <div style={{display:"flex",justifyContent:"space-between",marginBottom:8}}>
+          <span style={{fontFamily:"Space Mono,monospace",fontSize:11,color:"var(--text2)",letterSpacing:1}}>SPRINT PROGRESS</span>
+          <span style={{fontFamily:"Space Mono,monospace",fontSize:12,color:"var(--accent)"}}>{done}/{tasks.length}</span>
+        </div>
+        <div className="xp-bar" style={{height:6}}><div className="xp-fill" style={{width:tasks.length?`${(done/tasks.length)*100}%`:"0%"}}/></div>
+      </div>
+
+      {projects.map(proj=>{
+        const ts=filtered.filter(t=>t.app===proj.id);
+        if(!ts.length) return null;
+        return (
+          <div key={proj.id} style={{marginBottom:20}}>
+            <div style={{fontFamily:"Bebas Neue,sans-serif",fontSize:18,letterSpacing:1.5,marginBottom:10,display:"flex",alignItems:"center",gap:8}}>
+              {proj.icon} {proj.name}
+            </div>
+            {ts.map(t=>(
+              <div key={t.id} className={`task-card${t.done?" done":""}`} onClick={()=>toggle(t.id)}>
+                <div className={`pdot${t.priority==="high"?" p-hi":t.priority==="med"?" p-md":" p-lo"}`}/>
+                <div className={`t-check${t.done?" on":""}`}>{t.done?"✓":""}</div>
+                <div style={{flex:1}}>
+                  <div style={{fontSize:13,fontWeight:500,marginBottom:4,textDecoration:t.done?"line-through":"none",color:t.done?"var(--muted)":"var(--text)"}}>{t.title}</div>
+                  <div style={{display:"flex",gap:8}}>
+                    <span style={{fontSize:10,fontFamily:"Space Mono,monospace",color:"var(--accent2)"}}>{t.app}</span>
+                    <span style={{fontSize:10,color:"var(--text2)"}}>→ {t.assignee}</span>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        );
+      })}
+
+      <div style={{display:"flex",gap:8,marginBottom:8}}>
+        <button className="add-dashed" style={{flex:2}} onClick={()=>setShowAdd(true)}>+ ADD TASK</button>
+        <button className="add-dashed" style={{flex:1}} onClick={()=>setShowMgr(true)}>⚙️ PROJECTS</button>
+      </div>
+
+      {showAdd&&<AddTaskModal projects={projects} onClose={()=>setShowAdd(false)} onCreate={addTask}/>}
+      {showMgr&&<ManageProjectsModal projects={projects} onClose={()=>setShowMgr(false)} onAdd={addProject} onRemove={removeProject}/>}
+    </>
+  );
+}
+
+// ── CREW ─────────────────────────────────────────────────────
+function Crew() {
+  return (
+    <>
+      <div className="sec-hdr">THE GUILD</div>
+      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:8,marginBottom:16}}>
+        {[["5","MEMBERS"],["3","ONLINE"],["2","BUILDING"]].map(([n,l])=>(
+          <div key={l} style={{background:"var(--surface)",border:"1px solid var(--border)",borderRadius:10,padding:"12px 8px",textAlign:"center"}}>
+            <div style={{fontFamily:"Bebas Neue,sans-serif",fontSize:24,color:"var(--accent)",lineHeight:1}}>{n}</div>
+            <div style={{fontFamily:"Space Mono,monospace",fontSize:9,color:"var(--muted)",letterSpacing:1,marginTop:2}}>{l}</div>
+          </div>
+        ))}
+      </div>
+      {MEMBERS.map(m=>(
+        <div key={m.id} className="m-card">
+          <div style={{width:44,height:44,borderRadius:"50%",background:m.bg,display:"flex",alignItems:"center",justifyContent:"center",fontSize:20,flexShrink:0,border:"2px solid var(--border)"}}>{m.emoji}</div>
+          <div style={{flex:1}}>
+            <div style={{fontSize:14,fontWeight:600,marginBottom:2,display:"flex",alignItems:"center",gap:6}}>{m.name}<span className={`rank-chip ${m.rc}`}>{m.rank}</span></div>
+            <div style={{fontSize:11,color:"var(--text2)",fontFamily:"Space Mono,monospace",marginBottom:4}}>{m.handle}</div>
+            <div style={{display:"flex",gap:4,flexWrap:"wrap"}}>
+              {m.skills.map(s=><span key={s} style={{fontSize:9,fontFamily:"Space Mono,monospace",padding:"2px 6px",borderRadius:4,background:"var(--surface2)",border:"1px solid var(--border)",color:"var(--text2)"}}>{s}</span>)}
+            </div>
+            <div className="xp-bar"><div className="xp-fill" style={{width:`${m.xp}%`}}/></div>
+          </div>
+          <div>{m.online?<div className="on-dot"/>:<div className="off-dot"/>}</div>
+        </div>
+      ))}
+    </>
+  );
+}
+
+// ── ROOMS ─────────────────────────────────────────────────────
+function Rooms({ onRoom }) {
+  const [showCreate, setShowCreate] = useState(false);
+  const [rooms,      setRooms]      = useState([]);
+
+  return (
+    <>
+      <div className="sec-hdr">ROOMS</div>
+      <div className="live-banner" style={{marginBottom:12}}>
+        <div className="live-dot">ACTIVE</div>
+        <div style={{fontSize:15,fontWeight:600,marginBottom:6}}>Sprint Planning — Bog Runner v0.4</div>
+        <div style={{fontSize:12,color:"var(--text2)",marginBottom:12}}>🐸 0xRibbit · 🦎 SwampDev · 🔮 BogWitch + 2 more</div>
+        <button className="btn-p" onClick={onRoom}>🎙️ JOIN ROOM</button>
+      </div>
+
+      {rooms.map(r=>(
+        <div key={r.id} className="card" style={{display:"flex",alignItems:"center",gap:12,marginBottom:10}}>
+          <div style={{fontSize:24}}>{r.type==="video"?"📹":"🎙️"}</div>
+          <div style={{flex:1}}>
+            <div style={{fontSize:13,fontWeight:600,marginBottom:2}}>{r.name}</div>
+            {r.topic&&<div style={{fontSize:11,color:"var(--text2)",marginBottom:3}}>{r.topic}</div>}
+            <div style={{fontSize:10,fontFamily:"Space Mono,monospace",color:"var(--muted)"}}>{r.type.toUpperCase()} · JUST CREATED</div>
+          </div>
+          <button className="btn-p" style={{width:"auto",padding:"7px 14px",fontSize:11}} onClick={onRoom}>JOIN</button>
+        </div>
+      ))}
+
+      <button className="add-dashed" onClick={()=>setShowCreate(true)}>+ CREATE ROOM</button>
+      {showCreate&&<CreateRoomModal onClose={()=>setShowCreate(false)} onCreate={r=>setRooms(rs=>[...rs,{...r,id:Date.now()}])}/>}
+    </>
+  );
+}
+
+// ── ROOT ──────────────────────────────────────────────────────
+export default function App() {
+  const [tab,      setTab]      = useState("feed");
+  const [showRoom, setShowRoom] = useState(false);
+  const [showSet,  setShowSet]  = useState(false);
+  const [theme,    setTheme]    = useState(()=>{ try{ return localStorage.getItem("toad_theme")||"dark"; }catch{ return "dark"; } });
+  const [profile,  setProfile]  = useState(()=>{ try{ const s=localStorage.getItem("toad_profile"); return s?JSON.parse(s):{name:"0xRibbit",emoji:"🐸",rank:"ARCH",photo:null}; }catch{ return {name:"0xRibbit",emoji:"🐸",rank:"ARCH",photo:null}; } });
+
+  const t = THEMES[theme];
+  const pending = TASKS_DATA.filter(x=>!x.done).length;
+
+  const saveProfile = ({ name, emoji, rank, photo, theme: thm }) => {
+    const p={name,emoji,rank,photo};
+    setProfile(p); setTheme(thm);
+    try{ localStorage.setItem("toad_profile",JSON.stringify(p)); localStorage.setItem("toad_theme",thm); }catch{}
+  };
+
+  return (
+    <>
+      <style>{buildCss(t)}</style>
+      <div className="app">
+        <div className="topbar">
+          <div className="logo">
+            <svg width="44" height="44" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <ellipse cx="16" cy="19" rx="12" ry="9" fill="#3ab4ff"/>
+              <ellipse cx="16" cy="13" rx="9" ry="7" fill="#3ab4ff"/>
+              <ellipse cx="10" cy="9" rx="4" ry="4" fill="#5acfff"/>
+              <ellipse cx="22" cy="9" rx="4" ry="4" fill="#5acfff"/>
+              <circle cx="10" cy="9" r="2" fill="#0a1e38"/>
+              <circle cx="22" cy="9" r="2" fill="#0a1e38"/>
+              <circle cx="11" cy="8" r=".7" fill="white"/>
+              <circle cx="23" cy="8" r=".7" fill="white"/>
+              <path d="M12 22 Q16 25 20 22" stroke="#1a6eaa" strokeWidth="1.2" strokeLinecap="round" fill="none"/>
+              <ellipse cx="16" cy="21" rx="6" ry="4" fill="#7ad8ff" opacity="0.5"/>
+            </svg>
+            TOAD BUILD GUILD
+          </div>
+          <div className="avatar-pill" onClick={()=>setShowSet(true)}>
+            <div className="avatar-sm">
+              {profile.photo?<img src={profile.photo} alt="pfp" style={{width:"100%",height:"100%",objectFit:"cover",borderRadius:"50%"}}/>:profile.emoji}
+            </div>
+            <span style={{fontSize:12,fontWeight:600,color:"var(--text)"}}>{profile.name}</span>
+            <span style={{fontSize:9,fontFamily:"Space Mono,monospace",color:"var(--gold)"}}>{profile.rank}</span>
+          </div>
+        </div>
+
+        <div className="content">
+          {tab==="feed"  && <Feed  onRoom={()=>setShowRoom(true)} profile={profile}/>}
+          {tab==="board" && <Board/>}
+          {tab==="rooms" && <Rooms onRoom={()=>setShowRoom(true)}/>}
+          {tab==="crew"  && <Crew/>}
+        </div>
+
+        <div className="bottomnav">
+          {[
+            {id:"feed",  icon:"📡", label:"FEED"},
+            {id:"board", icon:"📋", label:"BOARD", badge:pending},
+            {id:"rooms", icon:"🎙️", label:"ROOMS", badge:1},
+            {id:"crew",  icon:"TOAD", label:"CREW"},
+          ].map(n=>(
+            <div key={n.id} className={`nav-item${tab===n.id?" active":""}`} onClick={()=>setTab(n.id)}>
+              <span className="ni">
+                {n.icon==="TOAD"
+                  ? <svg width="22" height="22" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+                      <ellipse cx="16" cy="19" rx="12" ry="9" fill="#3ab4ff"/>
+                      <ellipse cx="16" cy="13" rx="9" ry="7" fill="#3ab4ff"/>
+                      <ellipse cx="10" cy="9" rx="4" ry="4" fill="#5acfff"/>
+                      <ellipse cx="22" cy="9" rx="4" ry="4" fill="#5acfff"/>
+                      <circle cx="10" cy="9" r="2" fill="#0a1e38"/>
+                      <circle cx="22" cy="9" r="2" fill="#0a1e38"/>
+                      <circle cx="11" cy="8" r=".7" fill="white"/>
+                      <circle cx="23" cy="8" r=".7" fill="white"/>
+                      <path d="M12 22 Q16 25 20 22" stroke="#1a6eaa" strokeWidth="1.2" strokeLinecap="round" fill="none"/>
+                      <ellipse cx="16" cy="21" rx="6" ry="4" fill="#7ad8ff" opacity="0.5"/>
+                    </svg>
+                  : n.icon}
+              </span>
+              <span className="nl">{n.label}</span>
+              {n.badge>0&&<div className="nbadge">{n.badge}</div>}
+            </div>
+          ))}
+        </div>
+
+        {showRoom&&<VoiceRoom onClose={()=>setShowRoom(false)} profile={profile}/>}
+        {showSet&&<Settings profile={profile} theme={theme} onSave={saveProfile} onClose={()=>setShowSet(false)}/>}
+      </div>
+    </>
+  );
+}
