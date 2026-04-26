@@ -1,0 +1,18 @@
+{
+  "accountAssociation": {
+    "header": "eyJmaWQiOjEyMzQ1LCJ0eXBlIjoiY3VzdG9keSIsImtleSI6IjB4MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCJ9",
+    "payload": "eyJkb21haW4iOiJ2MC10b2FkLWJ1aWxkLWd1aWxkLnZlcmNlbC5hcHAifQ",
+    "signature": "MHgwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw"
+  },
+  "frame": {
+    "version": "1",
+    "name": "Toad-Build-Guild",
+    "iconUrl": "https://v0-toad-build-guild.vercel.app/icon.jpg",
+    "homeUrl": "https://v0-toad-build-guild.vercel.app",
+    "imageUrl": "https://v0-toad-build-guild.vercel.app/image.jpg",
+    "buttonTitle": "Open mini app",
+    "splashImageUrl": "https://v0-toad-build-guild.vercel.app/splash.jpg",
+    "splashBackgroundColor": "#0D1117",
+    "webhookUrl": "https://v0-toad-build-guild.vercel.app/api/webhook"
+  }
+}
