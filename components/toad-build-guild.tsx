@@ -148,31 +148,14 @@ body{background:var(--bg);color:var(--text);font-family:'DM Sans',sans-serif}
 }
 
 // ── DATA ─────────────────────────────────────────────────────
-const MEMBERS = [
-  { id:1, name:"0xRibbit",    handle:"@ribbit.base",  emoji:"🐸", rank:"ARCH",  rc:"r-arch",  skills:["Solidity","React","Base"],  online:true,  xp:87, bg:"#051828", speaking:true,  muted:false },
-  { id:2, name:"SwampDev",    handle:"@swampdev.eth", emoji:"🦎", rank:"DEV",   rc:"r-dev",   skills:["Rust","Unity","Farcaster"], online:true,  xp:62, bg:"#05102a", speaking:false, muted:false },
-  { id:3, name:"LilypadLabs", handle:"@lilypad.base", emoji:"🌿", rank:"DEV",   rc:"r-dev",   skills:["Next.js","Frames","UI/UX"], online:false, xp:54, bg:"#051820", speaking:false, muted:true  },
-  { id:4, name:"BogWitch",    handle:"@bogwitch.eth", emoji:"🔮", rank:"SPAWN", rc:"r-spawn", skills:["Pixel Art","Phaser.js"],    online:true,  xp:33, bg:"#100520", speaking:false, muted:false },
-  { id:5, name:"TadpoleTech", handle:"@tadpole.base", emoji:"🐛", rank:"SPAWN", rc:"r-spawn", skills:["Python","AI/ML"],           online:false, xp:21, bg:"#051818", speaking:false, muted:true  },
-];
+// Members array - will be populated from connected users
+const MEMBERS = [];
 
-const TASKS_DATA = [
-  { id:1, title:"Implement wallet connect for Toad Frames",     app:"TOAD FRAMES", assignee:"0xRibbit",    priority:"high", done:false },
-  { id:2, title:"Fix collision bug on Bog Runner level 3",      app:"BOG RUNNER",  assignee:"SwampDev",    priority:"high", done:false },
-  { id:3, title:"Design onboarding screens for guild app",      app:"GUILD APP",   assignee:"LilypadLabs", priority:"med",  done:false },
-  { id:4, title:"Write Solidity for $BUILD token staking",      app:"TOKEN",       assignee:"0xRibbit",    priority:"med",  done:true  },
-  { id:5, title:"Pixel frog idle animation (4 frames)",         app:"BOG RUNNER",  assignee:"BogWitch",    priority:"low",  done:false },
-  { id:6, title:"Set up CI/CD pipeline",                        app:"GUILD APP",   assignee:"TadpoleTech", priority:"low",  done:true  },
-  { id:7, title:"Test Farcaster Frame metadata on all clients", app:"TOAD FRAMES", assignee:"LilypadLabs", priority:"med",  done:false },
-];
+// Tasks array - will be populated from database
+const TASKS_DATA = [];
 
-const INIT_CHAT = [
-  { id:1, from:MEMBERS[0], mine:false, time:"2m ago", text:"Alright frogs — sprint planning. Bog Runner v0.4, who's on the collision fix?", reactions:[{e:"🐸",n:3,mine:false},{e:"🔥",n:2,mine:false}] },
-  { id:2, from:MEMBERS[1], mine:false, time:"2m ago", text:"I got it. Should be quick once I isolate the physics layer.", reactions:[] },
-  { id:3, from:MEMBERS[0], mine:false, time:"1m ago", text:"Nice. Here's last night's build:", imageType:"terminal", reactions:[{e:"👀",n:4,mine:false}], thread:{ title:"Build Log — Bog Runner v0.3.9", preview:"3 issues, 12 warnings. Physics collision registering double events on diagonal tiles...", replies:5 } },
-  { id:4, from:MEMBERS[3], mine:false, time:"1m ago", text:"Tileset done — dropping the sheet here:", imageType:"pixels", reactions:[{e:"🔥",n:6,mine:true},{e:"🎨",n:3,mine:false}] },
-  { id:5, from:MEMBERS[2], mine:false, time:"30s ago", text:"Can we also cover the onboarding flow? Mockups are ready.", reactions:[] },
-];
+// Chat messages - will be populated in real-time
+const INIT_CHAT = [];
 
 // ── CANVAS ────────────────────────────────────────────────────
 function drawTerminal(c) {
@@ -449,7 +432,7 @@ function CreateRoomModal({ onClose, onCreate }) {
 function AddTaskModal({ projects, onClose, onCreate }) {
   const [title,    setTitle]    = useState("");
   const [app,      setApp]      = useState(projects[0]?.id||"GUILD APP");
-  const [assignee, setAssignee] = useState(MEMBERS[0].name);
+  const [assignee, setAssignee] = useState("Me");
   const [priority, setPriority] = useState("med");
 
   const create = () => {
@@ -480,11 +463,7 @@ function AddTaskModal({ projects, onClose, onCreate }) {
         </div>
         <div className="s-section" style={{marginTop:16}}>
           <div className="s-label">ASSIGNEE</div>
-          <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
-            {MEMBERS.map(m=>(
-              <button key={m.id} className={`ftab${assignee===m.name?" active":""}`} onClick={()=>setAssignee(m.name)}>{m.emoji} {m.name}</button>
-            ))}
-          </div>
+          <input className="name-inp" value={assignee} onChange={e=>setAssignee(e.target.value)} placeholder="Who is responsible?" maxLength={40}/>
         </div>
         <div className="s-section" style={{marginTop:16}}>
           <div className="s-label">PRIORITY</div>
@@ -510,22 +489,16 @@ function VoiceRoom({ onClose, profile }) {
   const [mic,      setMic]      = useState(true);
   const [cam,      setCam]      = useState(false);
   const [camPeers, setCamPeers] = useState([]);
-  const audioPeers = [MEMBERS[2], MEMBERS[3], MEMBERS[4]];
-  const [msgs,  setMsgs]  = useState(INIT_CHAT);
+  const [audioPeers, setAudioPeers] = useState([]);
+  const [msgs,  setMsgs]  = useState([]);
   const [input, setInput] = useState("");
   const [mode,  setMode]  = useState("text");
   const [thread,setThread]= useState(null);
   const endRef = useRef();
 
-  useEffect(()=>{
-    const t1=setTimeout(()=>setCamPeers(p=>[...p,MEMBERS[0]]),1200);
-    const t2=setTimeout(()=>setCamPeers(p=>[...p,MEMBERS[1]]),2600);
-    return()=>{ clearTimeout(t1); clearTimeout(t2); };
-  },[]);
-
   useEffect(()=>{ endRef.current?.scrollIntoView({behavior:"smooth"}); },[msgs]);
 
-  const me={...MEMBERS[0],name:profile.name,emoji:profile.emoji,speaking:false,muted:!mic};
+  const me={id:"me",name:profile.name,emoji:profile.emoji,rank:"SPAWN",rc:"r-spawn",bg:"#051828",speaking:false,muted:!mic};
   const totalCam=camPeers.length+(cam?1:0);
   const cols=totalCam<=1?"1fr":"1fr 1fr";
 
@@ -639,13 +612,8 @@ function VoiceRoom({ onClose, profile }) {
 }
 
 // ── FEED ─────────────────────────────────────────────────────
-function Feed({ onRoom, profile }) {
-  const [posts, setPosts] = useState([
-    {id:1,member:MEMBERS[0],time:"3m ago",tag:"build",body:"Just shipped the Base attestation system for guild ranks. Every rank is now onchain 🐸⛓️",hasImg:true,imgType:"terminal",likes:14,comments:6,liked:false},
-    {id:2,member:MEMBERS[1],time:"22m ago",tag:"idea",body:"What if we built a mini on-chain game where you stake $BUILD to compete in builder challenges?",hasImg:false,likes:31,comments:12,liked:false},
-    {id:3,member:MEMBERS[2],time:"1h ago",tag:"build",body:"Toad Frames v0.3 is live. Mint a Toad NFT directly from a Farcaster cast.",hasImg:false,likes:19,comments:8,liked:false},
-    {id:4,member:MEMBERS[3],time:"2h ago",tag:"game",body:"New pixel art tileset for Bog Runner done. 48×48 sprites, swamp aesthetic 👾",hasImg:true,imgType:"pixels",likes:26,comments:5,liked:false},
-  ]);
+function Feed({ onRoom, profile, onCreateRoom }) {
+  const [posts, setPosts] = useState([]);
   const [filter,  setFilter]  = useState("all");
   const [compose, setCompose] = useState("");
   const [ptag,    setPtag]    = useState("build");
@@ -654,15 +622,10 @@ function Feed({ onRoom, profile }) {
   return (
     <>
       <div className="live-banner">
-        <div className="live-dot">LIVE SESSION ACTIVE</div>
-        <div style={{fontSize:15,fontWeight:600,marginBottom:6}}>Sprint Planning — Bog Runner v0.4</div>
-        <div style={{display:"flex",alignItems:"center",marginBottom:12}}>
-          {MEMBERS.slice(0,4).map((m,i)=>(
-            <div key={i} style={{width:28,height:28,borderRadius:"50%",border:"2px solid var(--bg)",background:m.bg,display:"flex",alignItems:"center",justifyContent:"center",fontSize:13,marginRight:-6}}>{m.emoji}</div>
-          ))}
-          <span style={{fontSize:11,color:"var(--text2)",fontFamily:"Space Mono,monospace",marginLeft:14}}>+{MEMBERS.length} frogs</span>
-        </div>
-        <button className="btn-p" onClick={onRoom}>🎙️ JOIN ROOM</button>
+        <div style={{fontSize:11,color:"var(--muted)",fontFamily:"Space Mono,monospace",letterSpacing:1,marginBottom:8}}>NO ACTIVE SESSIONS</div>
+        <div style={{fontSize:15,fontWeight:600,marginBottom:6}}>Start a room to collaborate</div>
+        <div style={{fontSize:12,color:"var(--text2)",marginBottom:12}}>Voice or video chat with your guild members</div>
+        <button className="btn-p" onClick={onCreateRoom}>+ CREATE ROOM</button>
       </div>
 
       <div className="card" style={{display:"flex",flexDirection:"column",gap:10}}>
@@ -689,27 +652,35 @@ function Feed({ onRoom, profile }) {
       </div>
       <div className="sec-hdr">RECENT DROPS</div>
 
-      {filtered.map(post=>(
-        <div key={post.id} className="card">
-          <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:10}}>
-            <div style={{width:36,height:36,borderRadius:"50%",background:post.member.bg||"#0a1a2a",display:"flex",alignItems:"center",justifyContent:"center",fontSize:16,flexShrink:0}}>{post.member.emoji}</div>
-            <div style={{flex:1}}>
-              <div style={{fontSize:13,fontWeight:600,display:"flex",alignItems:"center",gap:6}}>{post.member.name}<span className="rank-chip r-arch">ARCH</span></div>
-              <div style={{display:"flex",alignItems:"center",gap:8}}>
-                <span style={{fontSize:11,color:"var(--text2)",fontFamily:"Space Mono,monospace"}}>{post.time}</span>
-                <span className={`tag tag-${post.tag}`}>{post.tag.toUpperCase()}</span>
+      {filtered.length === 0 ? (
+        <div style={{textAlign:"center",padding:"40px 20px",background:"var(--surface)",border:"1px solid var(--border)",borderRadius:12}}>
+          <div style={{fontSize:40,marginBottom:12}}>📡</div>
+          <div style={{fontFamily:"Bebas Neue,sans-serif",fontSize:18,color:"var(--accent)",letterSpacing:1,marginBottom:8}}>NO POSTS YET</div>
+          <div style={{fontSize:13,color:"var(--text2)",lineHeight:1.5}}>Be the first to share something with the guild</div>
+        </div>
+      ) : (
+        filtered.map(post=>(
+          <div key={post.id} className="card">
+            <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:10}}>
+              <div style={{width:36,height:36,borderRadius:"50%",background:post.member?.bg||"#0a1a2a",display:"flex",alignItems:"center",justifyContent:"center",fontSize:16,flexShrink:0}}>{post.member?.emoji||"🐸"}</div>
+              <div style={{flex:1}}>
+                <div style={{fontSize:13,fontWeight:600,display:"flex",alignItems:"center",gap:6}}>{post.member?.name||"Builder"}<span className={`rank-chip r-${(post.member?.rank||"spawn").toLowerCase()}`}>{post.member?.rank||"SPAWN"}</span></div>
+                <div style={{display:"flex",alignItems:"center",gap:8}}>
+                  <span style={{fontSize:11,color:"var(--text2)",fontFamily:"Space Mono,monospace"}}>{post.time}</span>
+                  <span className={`tag tag-${post.tag}`}>{post.tag.toUpperCase()}</span>
+                </div>
               </div>
             </div>
+            <div style={{fontSize:14,lineHeight:1.55,color:"var(--text)",marginBottom:12}}>{post.body}</div>
+            {post.hasImg&&<div style={{borderRadius:8,border:"1px solid var(--border)",marginBottom:12,overflow:"hidden"}}><CanvasImg draw={post.imgType==="terminal"?drawTerminal:drawPixels}/></div>}
+            <div style={{display:"flex",gap:4}}>
+              <button style={{display:"flex",alignItems:"center",gap:4,background:"none",border:"1px solid transparent",borderRadius:6,padding:"5px 9px",color:post.liked?"var(--accent)":"var(--text2)",fontSize:12,cursor:"pointer"}} onClick={()=>setPosts(p=>p.map(x=>x.id===post.id?{...x,liked:!x.liked}:x))}>{post.liked?"🐸":"🤍"} {post.likes+(post.liked?1:0)}</button>
+              <button style={{display:"flex",alignItems:"center",gap:4,background:"none",border:"1px solid transparent",borderRadius:6,padding:"5px 9px",color:"var(--text2)",fontSize:12,cursor:"pointer"}}>💬 {post.comments}</button>
+              <button style={{display:"flex",alignItems:"center",gap:4,background:"none",border:"1px solid transparent",borderRadius:6,padding:"5px 9px",color:"var(--text2)",fontSize:12,cursor:"pointer"}}>↗ Share</button>
+            </div>
           </div>
-          <div style={{fontSize:14,lineHeight:1.55,color:"var(--text)",marginBottom:12}}>{post.body}</div>
-          {post.hasImg&&<div style={{borderRadius:8,border:"1px solid var(--border)",marginBottom:12,overflow:"hidden"}}><CanvasImg draw={post.imgType==="terminal"?drawTerminal:drawPixels}/></div>}
-          <div style={{display:"flex",gap:4}}>
-            <button style={{display:"flex",alignItems:"center",gap:4,background:"none",border:"1px solid transparent",borderRadius:6,padding:"5px 9px",color:post.liked?"var(--accent)":"var(--text2)",fontSize:12,cursor:"pointer"}} onClick={()=>setPosts(p=>p.map(x=>x.id===post.id?{...x,liked:!x.liked}:x))}>{post.liked?"🐸":"🤍"} {post.likes+(post.liked?1:0)}</button>
-            <button style={{display:"flex",alignItems:"center",gap:4,background:"none",border:"1px solid transparent",borderRadius:6,padding:"5px 9px",color:"var(--text2)",fontSize:12,cursor:"pointer"}}>💬 {post.comments}</button>
-            <button style={{display:"flex",alignItems:"center",gap:4,background:"none",border:"1px solid transparent",borderRadius:6,padding:"5px 9px",color:"var(--text2)",fontSize:12,cursor:"pointer"}}>↗ Share</button>
-          </div>
-        </div>
-      ))}
+        ))
+      )}
     </>
   );
 }
@@ -849,31 +820,42 @@ function Board() {
 
 // ── CREW ─────────────────────────────────────────────────────
 function Crew() {
+  const [members] = useState([]);
+  const onlineCount = members.filter(m => m.online).length;
+  
   return (
     <>
       <div className="sec-hdr">THE GUILD</div>
       <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:8,marginBottom:16}}>
-        {[["5","MEMBERS"],["3","ONLINE"],["2","BUILDING"]].map(([n,l])=>(
+        {[[`${members.length}`,"MEMBERS"],[`${onlineCount}`,"ONLINE"],["0","BUILDING"]].map(([n,l])=>(
           <div key={l} style={{background:"var(--surface)",border:"1px solid var(--border)",borderRadius:10,padding:"12px 8px",textAlign:"center"}}>
             <div style={{fontFamily:"Bebas Neue,sans-serif",fontSize:24,color:"var(--accent)",lineHeight:1}}>{n}</div>
             <div style={{fontFamily:"Space Mono,monospace",fontSize:9,color:"var(--muted)",letterSpacing:1,marginTop:2}}>{l}</div>
           </div>
         ))}
       </div>
-      {MEMBERS.map(m=>(
-        <div key={m.id} className="m-card">
-          <div style={{width:44,height:44,borderRadius:"50%",background:m.bg,display:"flex",alignItems:"center",justifyContent:"center",fontSize:20,flexShrink:0,border:"2px solid var(--border)"}}>{m.emoji}</div>
-          <div style={{flex:1}}>
-            <div style={{fontSize:14,fontWeight:600,marginBottom:2,display:"flex",alignItems:"center",gap:6}}>{m.name}<span className={`rank-chip ${m.rc}`}>{m.rank}</span></div>
-            <div style={{fontSize:11,color:"var(--text2)",fontFamily:"Space Mono,monospace",marginBottom:4}}>{m.handle}</div>
-            <div style={{display:"flex",gap:4,flexWrap:"wrap"}}>
-              {m.skills.map(s=><span key={s} style={{fontSize:9,fontFamily:"Space Mono,monospace",padding:"2px 6px",borderRadius:4,background:"var(--surface2)",border:"1px solid var(--border)",color:"var(--text2)"}}>{s}</span>)}
-            </div>
-            <div className="xp-bar"><div className="xp-fill" style={{width:`${m.xp}%`}}/></div>
-          </div>
-          <div>{m.online?<div className="on-dot"/>:<div className="off-dot"/>}</div>
+      {members.length === 0 ? (
+        <div style={{textAlign:"center",padding:"40px 20px",background:"var(--surface)",border:"1px solid var(--border)",borderRadius:12}}>
+          <div style={{fontSize:40,marginBottom:12}}>🐸</div>
+          <div style={{fontFamily:"Bebas Neue,sans-serif",fontSize:18,color:"var(--accent)",letterSpacing:1,marginBottom:8}}>NO CREW MEMBERS YET</div>
+          <div style={{fontSize:13,color:"var(--text2)",lineHeight:1.5}}>Connect your wallet and invite others to join the guild</div>
         </div>
-      ))}
+      ) : (
+        members.map(m=>(
+          <div key={m.id} className="m-card">
+            <div style={{width:44,height:44,borderRadius:"50%",background:m.bg,display:"flex",alignItems:"center",justifyContent:"center",fontSize:20,flexShrink:0,border:"2px solid var(--border)"}}>{m.emoji}</div>
+            <div style={{flex:1}}>
+              <div style={{fontSize:14,fontWeight:600,marginBottom:2,display:"flex",alignItems:"center",gap:6}}>{m.name}<span className={`rank-chip ${m.rc}`}>{m.rank}</span></div>
+              <div style={{fontSize:11,color:"var(--text2)",fontFamily:"Space Mono,monospace",marginBottom:4}}>{m.handle}</div>
+              <div style={{display:"flex",gap:4,flexWrap:"wrap"}}>
+                {(m.skills||[]).map(s=><span key={s} style={{fontSize:9,fontFamily:"Space Mono,monospace",padding:"2px 6px",borderRadius:4,background:"var(--surface2)",border:"1px solid var(--border)",color:"var(--text2)"}}>{s}</span>)}
+              </div>
+              <div className="xp-bar"><div className="xp-fill" style={{width:`${m.xp||0}%`}}/></div>
+            </div>
+            <div>{m.online?<div className="on-dot"/>:<div className="off-dot"/>}</div>
+          </div>
+        ))
+      )}
     </>
   );
 }
@@ -886,12 +868,14 @@ function Rooms({ onRoom }) {
   return (
     <>
       <div className="sec-hdr">ROOMS</div>
-      <div className="live-banner" style={{marginBottom:12}}>
-        <div className="live-dot">ACTIVE</div>
-        <div style={{fontSize:15,fontWeight:600,marginBottom:6}}>Sprint Planning — Bog Runner v0.4</div>
-        <div style={{fontSize:12,color:"var(--text2)",marginBottom:12}}>🐸 0xRibbit · 🦎 SwampDev · 🔮 BogWitch + 2 more</div>
-        <button className="btn-p" onClick={onRoom}>🎙️ JOIN ROOM</button>
-      </div>
+
+      {rooms.length === 0 && (
+        <div style={{textAlign:"center",padding:"40px 20px",background:"var(--surface)",border:"1px solid var(--border)",borderRadius:12,marginBottom:12}}>
+          <div style={{fontSize:40,marginBottom:12}}>🎙️</div>
+          <div style={{fontFamily:"Bebas Neue,sans-serif",fontSize:18,color:"var(--accent)",letterSpacing:1,marginBottom:8}}>NO ACTIVE ROOMS</div>
+          <div style={{fontSize:13,color:"var(--text2)",lineHeight:1.5}}>Create a room to start collaborating with your guild</div>
+        </div>
+      )}
 
       {rooms.map(r=>(
         <div key={r.id} className="card" style={{display:"flex",alignItems:"center",gap:12,marginBottom:10}}>
@@ -917,7 +901,8 @@ export default function App() {
   const [showRoom, setShowRoom] = useState(false);
   const [showSet,  setShowSet]  = useState(false);
   const [theme,    setTheme]    = useState(()=>{ try{ return localStorage.getItem("toad_theme")||"dark"; }catch{ return "dark"; } });
-  const [profile,  setProfile]  = useState(()=>{ try{ const s=localStorage.getItem("toad_profile"); return s?JSON.parse(s):{name:"0xRibbit",emoji:"🐸",rank:"ARCH",photo:null}; }catch{ return {name:"0xRibbit",emoji:"🐸",rank:"ARCH",photo:null}; } });
+  const [profile,  setProfile]  = useState(()=>{ try{ const s=localStorage.getItem("toad_profile"); return s?JSON.parse(s):{name:"Builder",emoji:"🐸",rank:"SPAWN",photo:null}; }catch{ return {name:"Builder",emoji:"🐸",rank:"SPAWN",photo:null}; } });
+  const [showCreateRoom, setShowCreateRoom] = useState(false);
 
   const t = THEMES[theme];
   const pending = TASKS_DATA.filter(x=>!x.done).length;
@@ -963,7 +948,7 @@ export default function App() {
         </div>
 
         <div className="content">
-          {tab==="feed"  && <Feed  onRoom={()=>setShowRoom(true)} profile={profile}/>}
+          {tab==="feed"  && <Feed  onRoom={()=>setShowRoom(true)} profile={profile} onCreateRoom={()=>setShowCreateRoom(true)}/>}
           {tab==="board" && <Board/>}
           {tab==="rooms" && <Rooms onRoom={()=>setShowRoom(true)}/>}
           {tab==="crew"  && <Crew/>}
@@ -973,7 +958,7 @@ export default function App() {
           {[
             {id:"feed",  icon:"📡", label:"FEED"},
             {id:"board", icon:"📋", label:"BOARD", badge:pending},
-            {id:"rooms", icon:"🎙️", label:"ROOMS", badge:1},
+            {id:"rooms", icon:"🎙️", label:"ROOMS"},
             {id:"crew",  icon:"TOAD", label:"CREW"},
           ].map(n=>(
             <div key={n.id} className={`nav-item${tab===n.id?" active":""}`} onClick={()=>setTab(n.id)}>
@@ -1001,6 +986,7 @@ export default function App() {
 
         {showRoom&&<VoiceRoom onClose={()=>setShowRoom(false)} profile={profile}/>}
         {showSet&&<Settings profile={profile} theme={theme} onSave={saveProfile} onClose={()=>setShowSet(false)}/>}
+        {showCreateRoom&&<CreateRoomModal onClose={()=>setShowCreateRoom(false)} onCreate={()=>{setShowCreateRoom(false);setShowRoom(true);}}/>}
       </div>
     </>
   );
