@@ -611,6 +611,141 @@ function VoiceRoom({ onClose, profile }) {
   );
 }
 
+// ── COMMENTS MODAL ────────────────────────────────────────────
+function CommentsModal({ post, profile, onClose, onCommentAdded, getRelativeTime }) {
+  const [comments, setComments] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [input, setInput] = useState("");
+  const [sending, setSending] = useState(false);
+  const endRef = useRef(null);
+
+  // Fetch comments for this post
+  useEffect(() => {
+    const fetchComments = async () => {
+      try {
+        const res = await fetch(`/api/posts/${post.id}/comments`);
+        if (res.ok) {
+          const data = await res.json();
+          setComments(data);
+        }
+      } catch (e) {
+        console.log("[v0] Error fetching comments:", e);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchComments();
+  }, [post.id]);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [comments]);
+
+  const handleSend = async () => {
+    if (!input.trim() || sending) return;
+    setSending(true);
+    try {
+      const res = await fetch(`/api/posts/${post.id}/comments`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fid: profile.fid || 0,
+          username: profile.username || profile.name,
+          display_name: profile.name,
+          pfp_url: profile.photo,
+          rank: profile.rank || "SPAWN",
+          body: input.trim(),
+        }),
+      });
+      if (res.ok) {
+        const newComment = await res.json();
+        setComments(c => [...c, newComment]);
+        setInput("");
+        onCommentAdded();
+      }
+    } catch (e) {
+      console.log("[v0] Error posting comment:", e);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <div className="overlay" onClick={onClose}>
+      <div className="smodal" style={{ maxHeight: "80vh", display: "flex", flexDirection: "column" }} onClick={e => e.stopPropagation()}>
+        <div className="m-handle" />
+        <div style={{ padding: "0 16px 14px", borderBottom: "1px solid var(--border)" }}>
+          <div style={{ fontFamily: "Bebas Neue,sans-serif", fontSize: 22, letterSpacing: 2, color: "var(--accent)" }}>COMMENTS</div>
+          <div style={{ fontSize: 12, color: "var(--text2)" }}>on {post.display_name || post.username}&apos;s post</div>
+        </div>
+
+        {/* Original post preview */}
+        <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--border)", background: "var(--surface)" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
+            <div style={{ width: 28, height: 28, borderRadius: "50%", background: "#0a1a2a", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, overflow: "hidden", border: "2px solid var(--border)" }}>
+              {post.pfp_url ? <img src={post.pfp_url} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : "🐸"}
+            </div>
+            <span style={{ fontSize: 12, fontWeight: 600 }}>{post.display_name || post.username}</span>
+            <span className={`rank-chip r-${(post.rank || "spawn").toLowerCase()}`} style={{ fontSize: 9 }}>{post.rank || "SPAWN"}</span>
+          </div>
+          <div style={{ fontSize: 13, color: "var(--text2)", lineHeight: 1.4 }}>{post.body.length > 100 ? post.body.slice(0, 100) + "..." : post.body}</div>
+        </div>
+
+        {/* Comments list */}
+        <div style={{ flex: 1, overflowY: "auto", padding: "12px 16px", minHeight: 150 }}>
+          {loading ? (
+            <div style={{ textAlign: "center", padding: "20px", color: "var(--text2)", fontSize: 13 }}>Loading comments...</div>
+          ) : comments.length === 0 ? (
+            <div style={{ textAlign: "center", padding: "30px 20px" }}>
+              <div style={{ fontSize: 28, marginBottom: 8 }}>💬</div>
+              <div style={{ fontSize: 13, color: "var(--text2)" }}>No comments yet. Be the first!</div>
+            </div>
+          ) : (
+            comments.map(c => (
+              <div key={c.id} style={{ display: "flex", gap: 10, marginBottom: 14 }}>
+                <div style={{ width: 32, height: 32, borderRadius: "50%", background: "#0a1a2a", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14, flexShrink: 0, overflow: "hidden", border: "2px solid var(--border)" }}>
+                  {c.pfp_url ? <img src={c.pfp_url} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : "🐸"}
+                </div>
+                <div style={{ flex: 1 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 2 }}>
+                    <span style={{ fontSize: 12, fontWeight: 600 }}>{c.display_name || c.username}</span>
+                    <span className={`rank-chip r-${(c.rank || "spawn").toLowerCase()}`} style={{ fontSize: 9 }}>{c.rank || "SPAWN"}</span>
+                    <span style={{ fontSize: 10, color: "var(--muted)", fontFamily: "Space Mono,monospace" }}>{getRelativeTime(c.created_at)}</span>
+                  </div>
+                  <div style={{ fontSize: 13, color: "var(--text)", lineHeight: 1.4 }}>{c.body}</div>
+                </div>
+              </div>
+            ))
+          )}
+          <div ref={endRef} />
+        </div>
+
+        {/* Comment input */}
+        <div style={{ padding: "12px 16px", borderTop: "1px solid var(--border)", display: "flex", gap: 10, alignItems: "center" }}>
+          <div style={{ width: 32, height: 32, borderRadius: "50%", background: "linear-gradient(135deg,var(--accent),var(--accent2))", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14, flexShrink: 0, overflow: "hidden" }}>
+            {profile.photo ? <img src={profile.photo} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : profile.emoji}
+          </div>
+          <input
+            type="text"
+            value={input}
+            onChange={e => setInput(e.target.value)}
+            onKeyDown={e => e.key === "Enter" && handleSend()}
+            placeholder="Write a comment..."
+            style={{ flex: 1, background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 8, padding: "10px 12px", color: "var(--text)", fontSize: 13, outline: "none" }}
+          />
+          <button
+            onClick={handleSend}
+            disabled={sending || !input.trim()}
+            style={{ background: "var(--accent)", color: "#fff", border: "none", borderRadius: 8, padding: "10px 16px", fontSize: 12, fontWeight: 600, cursor: sending || !input.trim() ? "default" : "pointer", opacity: sending || !input.trim() ? 0.5 : 1 }}
+          >
+            {sending ? "..." : "SEND"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ── FEED ─────────────────────────────────────────────────────
 function Feed({ onRoom, profile, onCreateRoom }) {
   const [posts, setPosts] = useState([]);
@@ -620,7 +755,13 @@ function Feed({ onRoom, profile, onCreateRoom }) {
   const [loading, setLoading] = useState(true);
   const [posting, setPosting] = useState(false);
   const [likedPosts, setLikedPosts] = useState(new Set());
+  const [activeComments, setActiveComments] = useState(null); // post id for comments modal
   const filtered=filter==="all"?posts:posts.filter(p=>p.tag===filter);
+  
+  // Increment comment count locally when a comment is added
+  const handleCommentAdded = (postId) => {
+    setPosts(p => p.map(x => x.id === postId ? { ...x, comments: x.comments + 1 } : x));
+  };
 
   // Fetch posts from database
   useEffect(() => {
@@ -777,11 +918,21 @@ function Feed({ onRoom, profile, onCreateRoom }) {
             {post.has_image&&<div style={{borderRadius:8,border:"1px solid var(--border)",marginBottom:12,overflow:"hidden"}}><CanvasImg draw={post.image_type==="terminal"?drawTerminal:drawPixels}/></div>}
             <div style={{display:"flex",gap:4}}>
               <button style={{display:"flex",alignItems:"center",gap:4,background:"none",border:"1px solid transparent",borderRadius:6,padding:"5px 9px",color:likedPosts.has(post.id)?"var(--accent)":"var(--text2)",fontSize:12,cursor:"pointer"}} onClick={()=>handleLike(post.id)}>{likedPosts.has(post.id)?"🐸":"🤍"} {post.likes}</button>
-              <button style={{display:"flex",alignItems:"center",gap:4,background:"none",border:"1px solid transparent",borderRadius:6,padding:"5px 9px",color:"var(--text2)",fontSize:12,cursor:"pointer"}}>💬 {post.comments}</button>
+              <button style={{display:"flex",alignItems:"center",gap:4,background:"none",border:"1px solid transparent",borderRadius:6,padding:"5px 9px",color:"var(--text2)",fontSize:12,cursor:"pointer"}} onClick={()=>setActiveComments(post)}>💬 {post.comments}</button>
               <button style={{display:"flex",alignItems:"center",gap:4,background:"none",border:"1px solid transparent",borderRadius:6,padding:"5px 9px",color:"var(--text2)",fontSize:12,cursor:"pointer"}}>↗ Share</button>
             </div>
           </div>
         ))
+      )}
+      
+      {activeComments && (
+        <CommentsModal 
+          post={activeComments} 
+          profile={profile} 
+          onClose={() => setActiveComments(null)}
+          onCommentAdded={() => handleCommentAdded(activeComments.id)}
+          getRelativeTime={getRelativeTime}
+        />
       )}
     </>
   );
