@@ -745,7 +745,12 @@ function Feed({ onRoom, profile, onCreateRoom }) {
       </div>
       <div className="sec-hdr">RECENT DROPS</div>
 
-      {filtered.length === 0 ? (
+      {loading ? (
+        <div style={{textAlign:"center",padding:"40px 20px",background:"var(--surface)",border:"1px solid var(--border)",borderRadius:12}}>
+          <div style={{fontSize:24,marginBottom:12,animation:"pulse 1.5s infinite"}}>🐸</div>
+          <div style={{fontSize:13,color:"var(--text2)"}}>Loading posts...</div>
+        </div>
+      ) : filtered.length === 0 ? (
         <div style={{textAlign:"center",padding:"40px 20px",background:"var(--surface)",border:"1px solid var(--border)",borderRadius:12}}>
           <div style={{fontSize:40,marginBottom:12}}>📡</div>
           <div style={{fontFamily:"Bebas Neue,sans-serif",fontSize:18,color:"var(--accent)",letterSpacing:1,marginBottom:8}}>NO POSTS YET</div>
@@ -755,19 +760,23 @@ function Feed({ onRoom, profile, onCreateRoom }) {
         filtered.map(post=>(
           <div key={post.id} className="card">
             <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:10}}>
-              <div style={{width:36,height:36,borderRadius:"50%",background:post.member?.bg||"#0a1a2a",display:"flex",alignItems:"center",justifyContent:"center",fontSize:16,flexShrink:0}}>{post.member?.emoji||"🐸"}</div>
+              <div style={{width:36,height:36,borderRadius:"50%",background:"#0a1a2a",display:"flex",alignItems:"center",justifyContent:"center",fontSize:16,flexShrink:0,overflow:"hidden",border:"2px solid var(--border)"}}>
+                {post.pfp_url ? (
+                  <img src={post.pfp_url} alt="" style={{width:"100%",height:"100%",objectFit:"cover"}}/>
+                ) : "🐸"}
+              </div>
               <div style={{flex:1}}>
-                <div style={{fontSize:13,fontWeight:600,display:"flex",alignItems:"center",gap:6}}>{post.member?.name||"Builder"}<span className={`rank-chip r-${(post.member?.rank||"spawn").toLowerCase()}`}>{post.member?.rank||"SPAWN"}</span></div>
+                <div style={{fontSize:13,fontWeight:600,display:"flex",alignItems:"center",gap:6}}>{post.display_name || post.username || "Builder"}<span className={`rank-chip r-${(post.rank||"spawn").toLowerCase()}`}>{post.rank||"SPAWN"}</span></div>
                 <div style={{display:"flex",alignItems:"center",gap:8}}>
-                  <span style={{fontSize:11,color:"var(--text2)",fontFamily:"Space Mono,monospace"}}>{post.time}</span>
+                  <span style={{fontSize:11,color:"var(--text2)",fontFamily:"Space Mono,monospace"}}>{getRelativeTime(post.created_at)}</span>
                   <span className={`tag tag-${post.tag}`}>{post.tag.toUpperCase()}</span>
                 </div>
               </div>
             </div>
             <div style={{fontSize:14,lineHeight:1.55,color:"var(--text)",marginBottom:12}}>{post.body}</div>
-            {post.hasImg&&<div style={{borderRadius:8,border:"1px solid var(--border)",marginBottom:12,overflow:"hidden"}}><CanvasImg draw={post.imgType==="terminal"?drawTerminal:drawPixels}/></div>}
+            {post.has_image&&<div style={{borderRadius:8,border:"1px solid var(--border)",marginBottom:12,overflow:"hidden"}}><CanvasImg draw={post.image_type==="terminal"?drawTerminal:drawPixels}/></div>}
             <div style={{display:"flex",gap:4}}>
-              <button style={{display:"flex",alignItems:"center",gap:4,background:"none",border:"1px solid transparent",borderRadius:6,padding:"5px 9px",color:post.liked?"var(--accent)":"var(--text2)",fontSize:12,cursor:"pointer"}} onClick={()=>setPosts(p=>p.map(x=>x.id===post.id?{...x,liked:!x.liked}:x))}>{post.liked?"🐸":"🤍"} {post.likes+(post.liked?1:0)}</button>
+              <button style={{display:"flex",alignItems:"center",gap:4,background:"none",border:"1px solid transparent",borderRadius:6,padding:"5px 9px",color:likedPosts.has(post.id)?"var(--accent)":"var(--text2)",fontSize:12,cursor:"pointer"}} onClick={()=>handleLike(post.id)}>{likedPosts.has(post.id)?"🐸":"🤍"} {post.likes}</button>
               <button style={{display:"flex",alignItems:"center",gap:4,background:"none",border:"1px solid transparent",borderRadius:6,padding:"5px 9px",color:"var(--text2)",fontSize:12,cursor:"pointer"}}>💬 {post.comments}</button>
               <button style={{display:"flex",alignItems:"center",gap:4,background:"none",border:"1px solid transparent",borderRadius:6,padding:"5px 9px",color:"var(--text2)",fontSize:12,cursor:"pointer"}}>↗ Share</button>
             </div>
@@ -993,15 +1002,27 @@ export default function App() {
   const [tab,      setTab]      = useState("feed");
   const [showRoom, setShowRoom] = useState(false);
   const [showSet,  setShowSet]  = useState(false);
-  const [theme,    setTheme]    = useState(()=>{ try{ return localStorage.getItem("toad_theme")||"dark"; }catch{ return "dark"; } });
-  const [profile,  setProfile]  = useState(()=>{ try{ const s=localStorage.getItem("toad_profile"); return s?JSON.parse(s):{name:"Builder",emoji:"🐸",rank:"SPAWN",photo:null,fid:null,username:null}; }catch{ return {name:"Builder",emoji:"🐸",rank:"SPAWN",photo:null,fid:null,username:null}; } });
+  const [theme,    setTheme]    = useState("dark");
+  const [profile,  setProfile]  = useState({name:"Builder",emoji:"🐸",rank:"SPAWN",photo:null,fid:null,username:null});
   const [showCreateRoom, setShowCreateRoom] = useState(false);
   const [fcUser, setFcUser] = useState(null);
+  const [mounted, setMounted] = useState(false);
 
   const t = THEMES[theme];
   const pending = TASKS_DATA.filter(x=>!x.done).length;
 
-  // Call sdk.actions.ready() and get Farcaster user context
+  // Hydrate from localStorage after mount
+  useEffect(() => {
+    try {
+      const savedTheme = localStorage.getItem("toad_theme");
+      if (savedTheme && THEMES[savedTheme]) setTheme(savedTheme);
+      const savedProfile = localStorage.getItem("toad_profile");
+      if (savedProfile) setProfile(JSON.parse(savedProfile));
+    } catch {}
+    setMounted(true);
+  }, []);
+
+  // Get Farcaster user context and call sdk.actions.ready()
   useEffect(() => {
     const init = async () => {
       try {
@@ -1019,7 +1040,7 @@ export default function App() {
           }));
         }
       } catch (e) {
-        console.log("[v0] Not in Farcaster context");
+        // Not in Farcaster context
       }
       sdk.actions.ready();
     };
