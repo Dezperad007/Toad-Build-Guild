@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { sdk } from "@farcaster/miniapp-sdk";
 
 const THEMES = {
   dark:  { label:"Dark",    icon:"🌑", bg:"#080c10", surface:"#0f1418", surface2:"#141c22", border:"#1e2e3a", accent:"#5ab4ff", accent2:"#3ae0ff", accent3:"#a0d8ff", muted:"#3a4e5a", text:"#c0d8e8", text2:"#78909a", danger:"#ff4a3a", gold:"#ffd700", purple:"#a855f7", green:"#3aff8a" },
@@ -920,6 +921,11 @@ export default function App() {
 
   const t = THEMES[theme];
   const pending = TASKS_DATA.filter(x=>!x.done).length;
+
+  // Call sdk.actions.ready() to hide Farcaster splash screen
+  useEffect(() => {
+    sdk.actions.ready();
+  }, []);
 
   const saveProfile = ({ name, emoji, rank, photo, theme: thm }) => {
     const p={name,emoji,rank,photo};
