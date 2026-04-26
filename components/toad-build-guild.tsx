@@ -617,7 +617,100 @@ function Feed({ onRoom, profile, onCreateRoom }) {
   const [filter,  setFilter]  = useState("all");
   const [compose, setCompose] = useState("");
   const [ptag,    setPtag]    = useState("build");
+  const [loading, setLoading] = useState(true);
+  const [posting, setPosting] = useState(false);
+  const [likedPosts, setLikedPosts] = useState(new Set());
   const filtered=filter==="all"?posts:posts.filter(p=>p.tag===filter);
+
+  // Fetch posts from database
+  useEffect(() => {
+    const fetchPosts = async () => {
+      try {
+        const res = await fetch("/api/posts");
+        if (res.ok) {
+          const data = await res.json();
+          setPosts(data);
+        }
+      } catch (e) {
+        console.log("[v0] Error fetching posts:", e);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchPosts();
+  }, []);
+
+  // Helper to get relative time
+  const getRelativeTime = (dateStr) => {
+    const now = new Date();
+    const date = new Date(dateStr);
+    const diffMs = now - date;
+    const diffSec = Math.floor(diffMs / 1000);
+    const diffMin = Math.floor(diffSec / 60);
+    const diffHr = Math.floor(diffMin / 60);
+    const diffDay = Math.floor(diffHr / 24);
+    
+    if (diffSec < 60) return "now";
+    if (diffMin < 60) return `${diffMin}m ago`;
+    if (diffHr < 24) return `${diffHr}h ago`;
+    return `${diffDay}d ago`;
+  };
+
+  // Post to database
+  const handleDeploy = async () => {
+    if (!compose.trim() || posting) return;
+    setPosting(true);
+    try {
+      const res = await fetch("/api/posts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fid: profile.fid || 0,
+          username: profile.username || profile.name,
+          display_name: profile.name,
+          pfp_url: profile.photo,
+          rank: profile.rank || "SPAWN",
+          tag: ptag,
+          body: compose.trim(),
+        }),
+      });
+      if (res.ok) {
+        const newPost = await res.json();
+        setPosts(p => [newPost, ...p]);
+        setCompose("");
+      }
+    } catch (e) {
+      console.log("[v0] Error posting:", e);
+    } finally {
+      setPosting(false);
+    }
+  };
+
+  // Handle like
+  const handleLike = async (postId) => {
+    const isLiked = likedPosts.has(postId);
+    const newLiked = new Set(likedPosts);
+    if (isLiked) {
+      newLiked.delete(postId);
+    } else {
+      newLiked.add(postId);
+    }
+    setLikedPosts(newLiked);
+    
+    // Update UI optimistically
+    setPosts(p => p.map(x => x.id === postId ? { ...x, likes: x.likes + (isLiked ? -1 : 1) } : x));
+    
+    // Update in database
+    try {
+      await fetch(`/api/posts/${postId}/like`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ liked: !isLiked }),
+      });
+    } catch (e) {
+      console.log("[v0] Error updating like:", e);
+    }
+  };
 
   return (
     <>
@@ -641,7 +734,7 @@ function Feed({ onRoom, profile, onCreateRoom }) {
               <button key={t} className="btn-g" style={ptag===t?{borderColor:"var(--accent)",color:"var(--accent)"}:{}} onClick={()=>setPtag(t)}>{l}</button>
             ))}
           </div>
-          <button className="btn-p" style={{width:"auto",padding:"7px 16px"}} onClick={()=>{ if(!compose.trim()) return; setPosts(p=>[{id:Date.now(),member:{...MEMBERS[0],name:profile.name,emoji:profile.emoji},time:"now",tag:ptag,body:compose,hasImg:false,likes:0,comments:0,liked:false},...p]); setCompose(""); }}>DEPLOY</button>
+          <button className="btn-p" style={{width:"auto",padding:"7px 16px",opacity:posting?0.6:1}} onClick={handleDeploy} disabled={posting}>{posting?"...":"DEPLOY"}</button>
         </div>
       </div>
 
@@ -901,15 +994,36 @@ export default function App() {
   const [showRoom, setShowRoom] = useState(false);
   const [showSet,  setShowSet]  = useState(false);
   const [theme,    setTheme]    = useState(()=>{ try{ return localStorage.getItem("toad_theme")||"dark"; }catch{ return "dark"; } });
-  const [profile,  setProfile]  = useState(()=>{ try{ const s=localStorage.getItem("toad_profile"); return s?JSON.parse(s):{name:"Builder",emoji:"🐸",rank:"SPAWN",photo:null}; }catch{ return {name:"Builder",emoji:"🐸",rank:"SPAWN",photo:null}; } });
+  const [profile,  setProfile]  = useState(()=>{ try{ const s=localStorage.getItem("toad_profile"); return s?JSON.parse(s):{name:"Builder",emoji:"🐸",rank:"SPAWN",photo:null,fid:null,username:null}; }catch{ return {name:"Builder",emoji:"🐸",rank:"SPAWN",photo:null,fid:null,username:null}; } });
   const [showCreateRoom, setShowCreateRoom] = useState(false);
+  const [fcUser, setFcUser] = useState(null);
 
   const t = THEMES[theme];
   const pending = TASKS_DATA.filter(x=>!x.done).length;
 
-  // Call sdk.actions.ready() to hide Farcaster splash screen
+  // Call sdk.actions.ready() and get Farcaster user context
   useEffect(() => {
-    sdk.actions.ready();
+    const init = async () => {
+      try {
+        const context = await sdk.context;
+        if (context?.user) {
+          const user = context.user;
+          setFcUser(user);
+          // Update profile with Farcaster data
+          setProfile(p => ({
+            ...p,
+            name: user.displayName || user.username || p.name,
+            photo: user.pfpUrl || p.photo,
+            fid: user.fid,
+            username: user.username,
+          }));
+        }
+      } catch (e) {
+        console.log("[v0] Not in Farcaster context");
+      }
+      sdk.actions.ready();
+    };
+    init();
   }, []);
 
   const saveProfile = ({ name, emoji, rank, photo, theme: thm }) => {
