@@ -242,6 +242,32 @@ function VideoTile({ member, isMine=false }) {
   );
 }
 
+// Real local camera tile — uses the device camera via getUserMedia
+function SelfVideoTile({ stream, muted, name }) {
+  const videoRef = useRef(null);
+  useEffect(() => {
+    const v = videoRef.current;
+    if (v && stream) {
+      v.srcObject = stream;
+      v.play().catch(() => {});
+    }
+  }, [stream]);
+  return (
+    <div className="vid-tile mine">
+      <video
+        ref={videoRef}
+        autoPlay
+        playsInline
+        muted
+        className="vid-canvas"
+        style={{ objectFit: "cover", transform: "scaleX(-1)" }}
+      />
+      {muted && <div style={{position:"absolute",top:6,right:6,background:"rgba(0,0,0,.6)",borderRadius:4,padding:"2px 5px",fontSize:10}}>🔇</div>}
+      <div className="vid-label you">YOU (LIVE)</div>
+    </div>
+  );
+}
+
 function ChatMsg({ msg, onReact, onThread }) {
   const [picker,setPicker]=useState(false);
   return (
@@ -486,7 +512,7 @@ function AddTaskModal({ projects, onClose, onCreate }) {
 // ── VOICE ROOM ────────────────────────────────────────────────
 function VoiceRoom({ onClose, profile }) {
   const [rtab,     setRtab]     = useState("video");
-  const [mic,      setMic]      = useState(true);
+  const [mic,      setMic]      = useState(false);
   const [cam,      setCam]      = useState(false);
   const [camPeers, setCamPeers] = useState([]);
   const [audioPeers, setAudioPeers] = useState([]);
@@ -494,12 +520,86 @@ function VoiceRoom({ onClose, profile }) {
   const [input, setInput] = useState("");
   const [mode,  setMode]  = useState("text");
   const [thread,setThread]= useState(null);
+  const [stream, setStream] = useState(null);
+  const [mediaError, setMediaError] = useState("");
+  const [requesting, setRequesting] = useState(false);
   const endRef = useRef();
+  const streamRef = useRef(null);
 
   useEffect(()=>{ endRef.current?.scrollIntoView({behavior:"smooth"}); },[msgs]);
 
-  const me={id:"me",name:profile.name,emoji:profile.emoji,rank:"SPAWN",rc:"r-spawn",bg:"#051828",speaking:false,muted:!mic};
-  const totalCam=camPeers.length+(cam?1:0);
+  // Stop all tracks and release the camera/mic when leaving the room
+  useEffect(()=>{
+    return ()=>{
+      if(streamRef.current){
+        streamRef.current.getTracks().forEach(tr=>tr.stop());
+        streamRef.current=null;
+      }
+    };
+  },[]);
+
+  // Acquire a media stream with the requested audio/video constraints
+  const acquireStream = async (wantVideo, wantAudio) => {
+    if(!wantVideo && !wantAudio){
+      // Nothing requested — tear down any existing stream
+      if(streamRef.current){
+        streamRef.current.getTracks().forEach(tr=>tr.stop());
+        streamRef.current=null;
+        setStream(null);
+      }
+      return;
+    }
+    if(!navigator.mediaDevices?.getUserMedia){
+      setMediaError("Camera/mic not supported on this device or browser.");
+      return;
+    }
+    setRequesting(true);
+    setMediaError("");
+    try{
+      // Release the old stream before requesting a new one
+      if(streamRef.current){
+        streamRef.current.getTracks().forEach(tr=>tr.stop());
+        streamRef.current=null;
+      }
+      const media = await navigator.mediaDevices.getUserMedia({
+        video: wantVideo ? { facingMode:"user", width:{ideal:640}, height:{ideal:480} } : false,
+        audio: wantAudio,
+      });
+      streamRef.current = media;
+      setStream(media);
+      // Sync audio track enabled state with mic toggle
+      media.getAudioTracks().forEach(tr=>{ tr.enabled = wantAudio; });
+    }catch(err){
+      console.log("[v0] getUserMedia error:", err?.name, err?.message);
+      if(err?.name==="NotAllowedError") setMediaError("Permission denied. Enable camera/mic access in your browser settings.");
+      else if(err?.name==="NotFoundError") setMediaError("No camera or microphone found on this device.");
+      else setMediaError("Could not access camera/mic. Please try again.");
+      setCam(false);
+    }finally{
+      setRequesting(false);
+    }
+  };
+
+  const toggleCam = async () => {
+    const next = !cam;
+    setCam(next);
+    await acquireStream(next, mic);
+  };
+
+  const toggleMic = async () => {
+    const next = !mic;
+    setMic(next);
+    if(streamRef.current && streamRef.current.getAudioTracks().length>0){
+      // Already have an audio track — just enable/disable it
+      streamRef.current.getAudioTracks().forEach(tr=>{ tr.enabled = next; });
+    }else{
+      await acquireStream(cam, next);
+    }
+  };
+
+  const me={id:"me",name:profile.name,emoji:profile.emoji,rank:profile.rank||"SPAWN",rc:"r-spawn",bg:"#051828",speaking:false,muted:!mic};
+  const hasVideo = cam && stream && stream.getVideoTracks().length>0;
+  const totalCam=camPeers.length+(hasVideo?1:0);
   const cols=totalCam<=1?"1fr":"1fr 1fr";
 
   const send=()=>{
@@ -564,18 +664,26 @@ function VoiceRoom({ onClose, profile }) {
           <>
             <div className="vid-grid" style={{gridTemplateColumns:cols}}>
               {camPeers.map(m=><VideoTile key={m.id} member={m}/>)}
-              {cam?<VideoTile member={me} isMine/>:<ProfileTile member={me} isMine/>}
+              {hasVideo
+                ? <SelfVideoTile stream={stream} muted={!mic} name={me.name}/>
+                : <ProfileTile member={me} isMine/>}
               {audioPeers.map(m=><ProfileTile key={m.id} member={m}/>)}
             </div>
+            {requesting&&(
+              <div style={{textAlign:"center",fontSize:11,color:"var(--accent)",fontFamily:"Space Mono,monospace",padding:"0 16px 8px"}}>Requesting camera/mic access…</div>
+            )}
+            {mediaError&&(
+              <div style={{margin:"0 16px 10px",background:"rgba(255,74,58,0.12)",border:"1px solid var(--danger)",borderRadius:8,padding:"8px 12px",fontSize:11,color:"var(--danger)",lineHeight:1.4}}>{mediaError}</div>
+            )}
             <div className="ctrl-row">
               {[
-                {icon:mic?"🎙️":"🔇",label:mic?"MIC ON":"MUTED",on:mic,fn:()=>setMic(v=>!v)},
-                {icon:cam?"📹":"📷",label:cam?"CAM ON":"CAM OFF",on:cam,fn:()=>setCam(v=>!v)},
+                {icon:mic?"🎙️":"🔇",label:mic?"MIC ON":"MUTED",on:mic,fn:toggleMic},
+                {icon:cam?"📹":"📷",label:cam?"CAM ON":"CAM OFF",on:cam,fn:toggleCam},
                 {icon:"🖥️",label:"SCREEN",on:false,fn:()=>{}},
                 {icon:"💬",label:"CHAT",on:false,fn:()=>setRtab("chat")},
               ].map((c,i)=>(
                 <div key={i} className="ctrl-col">
-                  <button className={`ctrl-btn${c.on?" on":""}`} onClick={c.fn}>{c.icon}</button>
+                  <button className={`ctrl-btn${c.on?" on":""}`} onClick={c.fn} disabled={requesting&&(i===0||i===1)}>{c.icon}</button>
                   <span className="ctrl-lbl">{c.label}</span>
                 </div>
               ))}

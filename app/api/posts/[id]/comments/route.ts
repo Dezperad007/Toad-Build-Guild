@@ -53,12 +53,20 @@ export async function POST(
     post_id: id,
   });
 
-  // If RPC doesn't exist, try direct update
+  // If RPC fails, fall back to fetch + update
   if (updateError) {
-    await supabase
+    const { data: current } = await supabase
       .from("posts")
-      .update({ comments: supabase.rpc("increment", { x: 1 }) })
-      .eq("id", id);
+      .select("comments")
+      .eq("id", id)
+      .single();
+
+    if (current) {
+      await supabase
+        .from("posts")
+        .update({ comments: (current.comments || 0) + 1 })
+        .eq("id", id);
+    }
   }
 
   return NextResponse.json(comment);
