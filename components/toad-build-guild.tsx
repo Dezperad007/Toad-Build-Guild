@@ -522,9 +522,23 @@ function VoiceRoom({ onClose, profile, room }) {
   const [thread,setThread]= useState(null);
   const [stream, setStream] = useState(null);
   const [mediaError, setMediaError] = useState("");
+  const [needsNewTab, setNeedsNewTab] = useState(false);
   const [requesting, setRequesting] = useState(false);
   const endRef = useRef();
   const streamRef = useRef(null);
+
+  // Are we embedded in an iframe (v0 preview, Farcaster/Base Mini App host)?
+  const inIframe = typeof window !== "undefined" && (() => { try { return window.self !== window.top; } catch { return true; } })();
+
+  // Open the full app in a real browser tab where camera/mic permissions work
+  const openInBrowser = async () => {
+    const url = typeof window !== "undefined" ? window.location.href : "";
+    try {
+      // Prefer the Farcaster SDK so it opens correctly inside Base/Warpcast
+      if (sdk?.actions?.openUrl) { await sdk.actions.openUrl(url); return; }
+    } catch {}
+    try { window.open(url, "_blank", "noopener,noreferrer"); } catch {}
+  };
 
   useEffect(()=>{ endRef.current?.scrollIntoView({behavior:"smooth"}); },[msgs]);
 
@@ -555,6 +569,7 @@ function VoiceRoom({ onClose, profile, room }) {
     }
     setRequesting(true);
     setMediaError("");
+    setNeedsNewTab(false);
     try{
       // Release the old stream before requesting a new one
       if(streamRef.current){
@@ -571,8 +586,17 @@ function VoiceRoom({ onClose, profile, room }) {
       media.getAudioTracks().forEach(tr=>{ tr.enabled = wantAudio; });
     }catch(err){
       console.log("[v0] getUserMedia error:", err?.name, err?.message);
-      if(err?.name==="NotAllowedError") setMediaError("Permission denied. Enable camera/mic access in your browser settings.");
-      else if(err?.name==="NotFoundError") setMediaError("No camera or microphone found on this device.");
+      if(err?.name==="NotAllowedError" || err?.name==="SecurityError"){
+        if(inIframe){
+          // The embedding app/preview didn't delegate camera permission to the iframe
+          setMediaError("This view is embedded, so the camera is blocked here even if your browser allows it. Open the app in your browser to go live.");
+          setNeedsNewTab(true);
+        }else{
+          setMediaError("Camera/mic permission was denied. Allow access when prompted, then try again.");
+        }
+      }
+      else if(err?.name==="NotFoundError" || err?.name==="OverconstrainedError") setMediaError("No camera or microphone found on this device.");
+      else if(err?.name==="NotReadableError") setMediaError("Your camera is in use by another app. Close it and try again.");
       else setMediaError("Could not access camera/mic. Please try again.");
       setCam(false);
     }finally{
@@ -673,7 +697,12 @@ function VoiceRoom({ onClose, profile, room }) {
               <div style={{textAlign:"center",fontSize:11,color:"var(--accent)",fontFamily:"Space Mono,monospace",padding:"0 16px 8px"}}>Requesting camera/mic access…</div>
             )}
             {mediaError&&(
-              <div style={{margin:"0 16px 10px",background:"rgba(255,74,58,0.12)",border:"1px solid var(--danger)",borderRadius:8,padding:"8px 12px",fontSize:11,color:"var(--danger)",lineHeight:1.4}}>{mediaError}</div>
+              <div style={{margin:"0 16px 10px",background:"rgba(255,74,58,0.12)",border:"1px solid var(--danger)",borderRadius:8,padding:"10px 12px",fontSize:11,color:"var(--danger)",lineHeight:1.4}}>
+                {mediaError}
+                {needsNewTab&&(
+                  <button onClick={openInBrowser} style={{marginTop:8,width:"100%",background:"var(--accent)",color:"#fff",border:"none",borderRadius:6,padding:"8px 12px",fontSize:11,fontWeight:700,letterSpacing:0.5,cursor:"pointer"}}>OPEN IN BROWSER ↗</button>
+                )}
+              </div>
             )}
             <div className="ctrl-row">
               {[
