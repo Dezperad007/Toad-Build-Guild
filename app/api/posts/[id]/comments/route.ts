@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { getRole } from "@/lib/membership";
 import { NextResponse } from "next/server";
 
 export async function GET(
@@ -69,5 +70,74 @@ export async function POST(
     }
   }
 
+  // Award activity points (+1 per comment) and bump last_active.
+  if (body.fid) {
+    await supabase.rpc("touch_member", {
+      p_fid: body.fid,
+      p_username: body.username || null,
+      p_display_name: body.display_name || null,
+      p_pfp_url: body.pfp_url || null,
+      p_points_delta: 1,
+    });
+  }
+
   return NextResponse.json(comment);
+}
+
+// DELETE /api/posts/:id/comments?commentId=...  { actorFid }
+// The comment's author can delete their own comment; the Architect can delete any.
+export async function DELETE(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const { id } = await params;
+  const supabase = await createClient();
+  const { searchParams } = new URL(request.url);
+  const commentId = searchParams.get("commentId");
+
+  if (!commentId) {
+    return NextResponse.json({ error: "commentId required" }, { status: 400 });
+  }
+
+  try {
+    const body = await request.json().catch(() => ({}));
+    const actorFid = Number(body.actorFid);
+
+    const { data: comment } = await supabase
+      .from("comments")
+      .select("fid")
+      .eq("id", commentId)
+      .maybeSingle();
+    if (!comment) {
+      return NextResponse.json({ error: "comment not found" }, { status: 404 });
+    }
+
+    const role = await getRole(actorFid);
+    const isAuthor = Number(comment.fid) === actorFid;
+    if (!isAuthor && role !== "architect") {
+      return NextResponse.json({ error: "not authorized" }, { status: 403 });
+    }
+
+    const { error } = await supabase.from("comments").delete().eq("id", commentId);
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+
+    // Decrement the post's comment count (floor at 0).
+    const { data: current } = await supabase
+      .from("posts")
+      .select("comments")
+      .eq("id", id)
+      .single();
+    if (current) {
+      await supabase
+        .from("posts")
+        .update({ comments: Math.max((current.comments || 0) - 1, 0) })
+        .eq("id", id);
+    }
+
+    return NextResponse.json({ ok: true });
+  } catch {
+    return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+  }
 }
