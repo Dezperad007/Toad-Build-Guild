@@ -819,19 +819,32 @@ function CommentsModal({ post, profile, me, onClose, onCommentAdded, getRelative
   const [loading, setLoading] = useState(true);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
+  const [confirmComment, setConfirmComment] = useState(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const endRef = useRef(null);
 
-  // Delete a comment (author or Architect). Optimistically remove from the list.
+  // Delete a comment (author or Architect). Optimistically remove, but RESTORE
+  // if the server rejects it so the UI only reflects what actually persisted.
   const handleDeleteComment = async (commentId) => {
+    setDeleteBusy(true);
+    const snapshot = comments;
     setComments(c => c.filter(x => x.id !== commentId));
     try {
-      await fetch(`/api/posts/${post.id}/comments?commentId=${commentId}`, {
+      const res = await fetch(`/api/posts/${post.id}/comments?commentId=${commentId}`, {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ actorFid: me?.fid || profile.fid || 0 }),
       });
+      if (!res.ok) {
+        console.log("[v0] Comment delete rejected:", res.status);
+        setComments(snapshot); // restore — it did not persist
+      }
     } catch (e) {
       console.log("[v0] Error deleting comment:", e);
+      setComments(snapshot);
+    } finally {
+      setDeleteBusy(false);
+      setConfirmComment(null);
     }
   };
 
@@ -928,7 +941,7 @@ function CommentsModal({ post, profile, me, onClose, onCommentAdded, getRelative
                     <span className={`rank-chip r-${(c.rank || "spawn").toLowerCase()}`} style={{ fontSize: 9 }}>{c.rank || "SPAWN"}</span>
                     <span style={{ fontSize: 10, color: "var(--muted)", fontFamily: "Space Mono,monospace" }}>{getRelativeTime(c.created_at)}</span>
                     {(Number(c.fid) === Number(me?.fid) || isArchitect(me?.role)) && (
-                      <button title="Delete" onClick={() => handleDeleteComment(c.id)} style={{ marginLeft: "auto", background: "none", border: "none", color: "var(--text2)", fontSize: 12, cursor: "pointer", padding: 0 }}>🗑</button>
+                      <button title="Delete" onClick={() => setConfirmComment(c)} style={{ marginLeft: "auto", background: "none", border: "none", color: "var(--text2)", fontSize: 12, cursor: "pointer", padding: 0 }}>🗑</button>
                     )}
                   </div>
                   <div style={{ fontSize: 13, color: "var(--text)", lineHeight: 1.4 }}>{c.body}</div>
@@ -961,6 +974,16 @@ function CommentsModal({ post, profile, me, onClose, onCommentAdded, getRelative
           </button>
         </div>
       </div>
+
+      {confirmComment && (
+        <ConfirmDialog
+          title="DELETE COMMENT?"
+          message="This comment will be permanently removed. This can't be undone."
+          busy={deleteBusy}
+          onConfirm={()=>handleDeleteComment(confirmComment.id)}
+          onCancel={()=>setConfirmComment(null)}
+        />
+      )}
     </div>
   );
 }
@@ -976,6 +999,8 @@ function Feed({ onRoom, profile, me, onCreateRoom, onGoCrew }) {
   const [postError, setPostError] = useState("");
   const [likedPosts, setLikedPosts] = useState(new Set());
   const [activeComments, setActiveComments] = useState(null); // post id for comments modal
+  const [confirmPost, setConfirmPost] = useState(null); // post pending delete confirmation
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const trusted = isTrusted(me?.role);
   // A guest is trying to post a link if their compose text contains one.
   const composeHasLink = containsLink(compose);
@@ -1061,17 +1086,28 @@ function Feed({ onRoom, profile, me, onCreateRoom, onGoCrew }) {
     }
   };
 
-  // Delete a post (author or Architect). Optimistically remove from the list.
+  // Delete a post (author or Architect). Optimistically remove, but RESTORE
+  // if the server rejects it so the UI only reflects what actually persisted.
   const handleDeletePost = async (postId) => {
+    setDeleteBusy(true);
+    const snapshot = posts;
     setPosts(p => p.filter(x => x.id !== postId));
     try {
-      await fetch(`/api/posts/${postId}`, {
+      const res = await fetch(`/api/posts/${postId}`, {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ actorFid: me?.fid || profile.fid || 0 }),
       });
+      if (!res.ok) {
+        console.log("[v0] Post delete rejected:", res.status);
+        setPosts(snapshot); // restore — it did not persist
+      }
     } catch (e) {
       console.log("[v0] Error deleting post:", e);
+      setPosts(snapshot);
+    } finally {
+      setDeleteBusy(false);
+      setConfirmPost(null);
     }
   };
 
@@ -1187,7 +1223,7 @@ function Feed({ onRoom, profile, me, onCreateRoom, onGoCrew }) {
               <button style={{display:"flex",alignItems:"center",gap:4,background:"none",border:"1px solid transparent",borderRadius:6,padding:"5px 9px",color:"var(--text2)",fontSize:12,cursor:"pointer"}} onClick={()=>setActiveComments(post)}>💬 {post.comments}</button>
               <button style={{display:"flex",alignItems:"center",gap:4,background:"none",border:"1px solid transparent",borderRadius:6,padding:"5px 9px",color:"var(--text2)",fontSize:12,cursor:"pointer"}}>↗ Share</button>
               {(Number(post.fid) === Number(me?.fid) || isArchitect(me?.role)) && (
-                <button title="Delete" style={{display:"flex",alignItems:"center",gap:4,background:"none",border:"1px solid transparent",borderRadius:6,padding:"5px 9px",color:"var(--text2)",fontSize:12,cursor:"pointer",marginLeft:"auto"}} onClick={()=>handleDeletePost(post.id)}>🗑</button>
+                <button title="Delete" style={{display:"flex",alignItems:"center",gap:4,background:"none",border:"1px solid transparent",borderRadius:6,padding:"5px 9px",color:"var(--text2)",fontSize:12,cursor:"pointer",marginLeft:"auto"}} onClick={()=>setConfirmPost(post)}>🗑</button>
               )}
             </div>
           </div>
@@ -1202,6 +1238,16 @@ function Feed({ onRoom, profile, me, onCreateRoom, onGoCrew }) {
           onClose={() => setActiveComments(null)}
           onCommentAdded={() => handleCommentAdded(activeComments.id)}
           getRelativeTime={getRelativeTime}
+        />
+      )}
+
+      {confirmPost && (
+        <ConfirmDialog
+          title="DELETE POST?"
+          message="This post will be permanently removed from the feed. This can't be undone."
+          busy={deleteBusy}
+          onConfirm={()=>handleDeletePost(confirmPost.id)}
+          onCancel={()=>setConfirmPost(null)}
         />
       )}
     </>
@@ -1277,6 +1323,8 @@ function Board({ me }) {
   const [filter,   setFilter]   = useState("all");
   const [showAdd,  setShowAdd]  = useState(false);
   const [showMgr,  setShowMgr]  = useState(false);
+  const [confirmMission, setConfirmMission] = useState(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
 
   const saveProjects = p => { setProjects(p); try{ localStorage.setItem("toad_projects",JSON.stringify(p)); }catch{} };
   const myName = me?.display_name || me?.username || "A toad builder";
@@ -1332,16 +1380,28 @@ function Board({ me }) {
   };
 
   // Delete a mission (creator or Architect only — enforced server-side too).
+  // Optimistically remove, but RESTORE if the server rejects it so the
+  // delete only "sticks" in the UI when it actually persisted in the DB.
   const removeMission = async (mission) => {
+    setConfirmBusy(true);
+    const snapshot = missions;
     setMissions(ms=>ms.filter(x=>x.id!==mission.id));
     try {
-      await fetch(`/api/missions/${mission.id}`, {
+      const res = await fetch(`/api/missions/${mission.id}`, {
         method:"DELETE",
         headers:{"Content-Type":"application/json"},
         body: JSON.stringify({ actorFid: me?.fid ?? null }),
       });
+      if (!res.ok) {
+        console.log("[v0] Mission delete rejected:", res.status);
+        setMissions(snapshot); // restore — it did not persist
+      }
     } catch (e) {
       console.log("[v0] Error deleting mission:", e);
+      setMissions(snapshot);
+    } finally {
+      setConfirmBusy(false);
+      setConfirmMission(null);
     }
   };
 
@@ -1397,7 +1457,7 @@ function Board({ me }) {
                 </div>
               </div>
               {canDelete(t) && (
-                <button title="Delete mission" onClick={(e)=>{ e.stopPropagation(); removeMission(t); }} style={{background:"none",border:"none",color:"var(--text2)",fontSize:13,cursor:"pointer",padding:"4px 6px",flexShrink:0}}>🗑</button>
+                <button title="Delete mission" onClick={(e)=>{ e.stopPropagation(); setConfirmMission(t); }} style={{background:"none",border:"none",color:"var(--text2)",fontSize:13,cursor:"pointer",padding:"4px 6px",flexShrink:0}}>🗑</button>
               )}
             </div>
           ))}
@@ -1430,7 +1490,38 @@ function Board({ me }) {
 
       {showAdd&&<AddTaskModal projects={projects} onClose={()=>setShowAdd(false)} onCreate={addTask}/>}
       {showMgr&&<ManageProjectsModal projects={projects} onClose={()=>setShowMgr(false)} onAdd={addProject} onRemove={removeProject}/>}
+      {confirmMission && (
+        <ConfirmDialog
+          title="DELETE MISSION?"
+          message={`"${confirmMission.title}" will be permanently removed from the board. This can't be undone.`}
+          busy={confirmBusy}
+          onConfirm={()=>removeMission(confirmMission)}
+          onCancel={()=>setConfirmMission(null)}
+        />
+      )}
     </>
+  );
+}
+
+// ── CONFIRM DIALOG ────────────────────────────────────────────
+// Reusable confirmation sheet. Used before any destructive delete.
+// (Native confirm() is unreliable inside Mini App hosts, so we render
+// our own.) `busy` disables the buttons while the delete is in flight.
+function ConfirmDialog({ title = "Delete this?", message, confirmLabel = "DELETE", busy = false, onConfirm, onCancel }) {
+  return (
+    <div className="overlay" onClick={busy ? undefined : onCancel}>
+      <div className="smodal" onClick={e=>e.stopPropagation()}>
+        <div className="m-handle"/>
+        <div style={{padding:"4px 18px 18px"}}>
+          <div style={{fontFamily:"Bebas Neue,sans-serif",fontSize:22,letterSpacing:1.5,color:"var(--danger)",marginBottom:8}}>{title}</div>
+          {message && <div style={{fontSize:13,color:"var(--text2)",lineHeight:1.5,marginBottom:18}}>{message}</div>}
+          <div style={{display:"flex",gap:10}}>
+            <button className="btn-g" style={{flex:1}} disabled={busy} onClick={onCancel}>CANCEL</button>
+            <button className="btn-d" style={{flex:1,opacity:busy?0.6:1}} disabled={busy} onClick={onConfirm}>{busy?"DELETING…":confirmLabel}</button>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 
