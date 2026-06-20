@@ -12,6 +12,19 @@ const AVATARS = ["🐸","🦎","🌿","🔮","🐛","🦊","🐺","🦁","🐉",
 const RANKS = ["ARCH","DEV","SPAWN"];
 const EMOJI_REACTIONS = ["🐸","🔥","👀","💯","🎨","⚡","🛠️","❤️"];
 
+// ── MEMBERSHIP / PERMISSIONS ──────────────────────────────────
+// Roles: 'architect' (you) | 'council' | 'member' | 'guest'
+// Trusted = council, member, or architect. Only trusted toads can post
+// links/URLs and enter voice/video rooms.
+const TRUSTED_ROLES = ["architect", "council", "member"];
+const isTrusted = (role) => TRUSTED_ROLES.includes(role);
+const isArchitect = (role) => role === "architect";
+const canVet = (role) => role === "architect" || role === "council"; // can approve applicants
+// Detect a URL/link anywhere in text
+const containsLink = (text) => /(https?:\/\/|www\.|[a-z0-9-]+\.(com|org|net|io|xyz|app|dev|co|gg|eth|sol|me|ai|fun|link))/i.test(text || "");
+const ROLE_LABEL = { architect: "ARCHITECT", council: "COUNCIL", member: "MEMBER", guest: "GUEST" };
+const ROLE_CLASS = { architect: "role-arch", council: "role-council", member: "role-member", guest: "role-guest" };
+
 function buildCss(t) {
   return `
 @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Bebas+Neue&family=DM+Sans:wght@400;500;600&display=swap');
@@ -44,6 +57,12 @@ body{background:var(--bg);color:var(--text);font-family:'DM Sans',sans-serif}
 .r-arch{background:${t.gold}22;color:var(--gold);border:1px solid ${t.gold}44}
 .r-dev{background:${t.purple}22;color:var(--purple);border:1px solid ${t.purple}44}
 .r-spawn{background:${t.accent}18;color:var(--accent);border:1px solid ${t.accent}33}
+.role-badge{font-size:8px;font-family:'Space Mono',monospace;padding:1px 6px;border-radius:4px;letter-spacing:.5px;font-weight:700}
+.role-arch{background:${t.gold}22;color:var(--gold);border:1px solid ${t.gold}66}
+.role-council{background:${t.purple}22;color:var(--purple);border:1px solid ${t.purple}55}
+.role-member{background:${t.green}1a;color:var(--green);border:1px solid ${t.green}55}
+.role-guest{background:${t.muted}18;color:var(--text2);border:1px solid var(--border)}
+.locked-card{position:relative;text-align:center;padding:24px 18px;background:var(--surface);border:1px dashed var(--border);border-radius:12px}
 .tag{font-size:9px;font-family:'Space Mono',monospace;padding:2px 7px;border-radius:4px;letter-spacing:1px;border:1px solid var(--border)}
 .tag-build{border-color:${t.accent2}55;color:var(--accent2);background:${t.accent2}0d}
 .tag-idea{border-color:${t.accent3}55;color:var(--accent3);background:${t.accent3}0d}
@@ -408,7 +427,7 @@ function Settings({ profile, theme, onSave, onClose }) {
   );
 }
 
-// ── CREATE ROOM MODAL ─────────────────────────────────────────
+// ── CREATE ROOM MODAL ──────────────────────────��──────────────
 function CreateRoomModal({ onClose, onCreate }) {
   const [name,  setName]  = useState("");
   const [type,  setType]  = useState("voice");
@@ -760,12 +779,26 @@ function VoiceRoom({ onClose, profile, room }) {
 }
 
 // ── COMMENTS MODAL ────────────────────────────────────────────
-function CommentsModal({ post, profile, onClose, onCommentAdded, getRelativeTime }) {
+function CommentsModal({ post, profile, me, onClose, onCommentAdded, getRelativeTime }) {
   const [comments, setComments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const endRef = useRef(null);
+
+  // Delete a comment (author or Architect). Optimistically remove from the list.
+  const handleDeleteComment = async (commentId) => {
+    setComments(c => c.filter(x => x.id !== commentId));
+    try {
+      await fetch(`/api/posts/${post.id}/comments?commentId=${commentId}`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ actorFid: me?.fid || profile.fid || 0 }),
+      });
+    } catch (e) {
+      console.log("[v0] Error deleting comment:", e);
+    }
+  };
 
   // Fetch comments for this post
   useEffect(() => {
@@ -859,6 +892,9 @@ function CommentsModal({ post, profile, onClose, onCommentAdded, getRelativeTime
                     <span style={{ fontSize: 12, fontWeight: 600 }}>{c.display_name || c.username}</span>
                     <span className={`rank-chip r-${(c.rank || "spawn").toLowerCase()}`} style={{ fontSize: 9 }}>{c.rank || "SPAWN"}</span>
                     <span style={{ fontSize: 10, color: "var(--muted)", fontFamily: "Space Mono,monospace" }}>{getRelativeTime(c.created_at)}</span>
+                    {(Number(c.fid) === Number(me?.fid) || isArchitect(me?.role)) && (
+                      <button title="Delete" onClick={() => handleDeleteComment(c.id)} style={{ marginLeft: "auto", background: "none", border: "none", color: "var(--text2)", fontSize: 12, cursor: "pointer", padding: 0 }}>🗑</button>
+                    )}
                   </div>
                   <div style={{ fontSize: 13, color: "var(--text)", lineHeight: 1.4 }}>{c.body}</div>
                 </div>
@@ -895,15 +931,19 @@ function CommentsModal({ post, profile, onClose, onCommentAdded, getRelativeTime
 }
 
 // ── FEED ─────────────────────────────────────────────────────
-function Feed({ onRoom, profile, onCreateRoom }) {
+function Feed({ onRoom, profile, me, onCreateRoom, onGoCrew }) {
   const [posts, setPosts] = useState([]);
   const [filter,  setFilter]  = useState("all");
   const [compose, setCompose] = useState("");
   const [ptag,    setPtag]    = useState("build");
   const [loading, setLoading] = useState(true);
   const [posting, setPosting] = useState(false);
+  const [postError, setPostError] = useState("");
   const [likedPosts, setLikedPosts] = useState(new Set());
   const [activeComments, setActiveComments] = useState(null); // post id for comments modal
+  const trusted = isTrusted(me?.role);
+  // A guest is trying to post a link if their compose text contains one.
+  const composeHasLink = containsLink(compose);
   const filtered=filter==="all"?posts:posts.filter(p=>p.tag===filter);
   
   // Increment comment count locally when a comment is added
@@ -948,7 +988,13 @@ function Feed({ onRoom, profile, onCreateRoom }) {
   // Post to database
   const handleDeploy = async () => {
     if (!compose.trim() || posting) return;
+    // Guard client-side: guests can't post links.
+    if (composeHasLink && !trusted) {
+      setPostError("Only trusted toads can post links. Get vetted on the Crew page.");
+      return;
+    }
     setPosting(true);
+    setPostError("");
     try {
       const res = await fetch("/api/posts", {
         method: "POST",
@@ -967,11 +1013,30 @@ function Feed({ onRoom, profile, onCreateRoom }) {
         const newPost = await res.json();
         setPosts(p => [newPost, ...p]);
         setCompose("");
+      } else if (res.status === 403) {
+        setPostError("Only trusted toads can post links. Get vetted on the Crew page.");
+      } else {
+        setPostError("Could not post. Please try again.");
       }
     } catch (e) {
       console.log("[v0] Error posting:", e);
+      setPostError("Could not post. Please try again.");
     } finally {
       setPosting(false);
+    }
+  };
+
+  // Delete a post (author or Architect). Optimistically remove from the list.
+  const handleDeletePost = async (postId) => {
+    setPosts(p => p.filter(x => x.id !== postId));
+    try {
+      await fetch(`/api/posts/${postId}`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ actorFid: me?.fid || profile.fid || 0 }),
+      });
+    } catch (e) {
+      console.log("[v0] Error deleting post:", e);
     }
   };
 
@@ -1006,8 +1071,17 @@ function Feed({ onRoom, profile, onCreateRoom }) {
       <div className="live-banner">
         <div style={{fontSize:11,color:"var(--muted)",fontFamily:"Space Mono,monospace",letterSpacing:1,marginBottom:8}}>NO ACTIVE SESSIONS</div>
         <div style={{fontSize:15,fontWeight:600,marginBottom:6}}>Start a room to collaborate</div>
-        <div style={{fontSize:12,color:"var(--text2)",marginBottom:12}}>Voice or video chat with your guild members</div>
-        <button className="btn-p" onClick={onCreateRoom}>+ CREATE ROOM</button>
+        {trusted ? (
+          <>
+            <div style={{fontSize:12,color:"var(--text2)",marginBottom:12}}>Voice or video chat with your guild members</div>
+            <button className="btn-p" onClick={onCreateRoom}>+ CREATE ROOM</button>
+          </>
+        ) : (
+          <>
+            <div style={{fontSize:12,color:"var(--text2)",marginBottom:12,lineHeight:1.5}}>🔒 Voice & video rooms are for trusted toads. Get vetted by the council to join.</div>
+            <button className="btn-p" onClick={onGoCrew}>BECOME A MEMBER</button>
+          </>
+        )}
       </div>
 
       <div className="card" style={{display:"flex",flexDirection:"column",gap:10}}>
@@ -1023,8 +1097,17 @@ function Feed({ onRoom, profile, onCreateRoom }) {
               <button key={t} className="btn-g" style={ptag===t?{borderColor:"var(--accent)",color:"var(--accent)"}:{}} onClick={()=>setPtag(t)}>{l}</button>
             ))}
           </div>
-          <button className="btn-p" style={{width:"auto",padding:"7px 16px",opacity:posting?0.6:1}} onClick={handleDeploy} disabled={posting}>{posting?"...":"DEPLOY"}</button>
+          <button className="btn-p" style={{width:"auto",padding:"7px 16px",opacity:(posting||(composeHasLink&&!trusted))?0.5:1,cursor:(composeHasLink&&!trusted)?"default":"pointer"}} onClick={handleDeploy} disabled={posting}>{posting?"...":"DEPLOY"}</button>
         </div>
+        {composeHasLink && !trusted && (
+          <div style={{fontSize:11,color:"var(--text2)",lineHeight:1.5,background:"var(--surface2)",borderRadius:8,padding:"8px 10px",display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}>
+            <span>🔒 Links are for trusted toads only.</span>
+            <button className="btn-g" style={{fontSize:10,borderColor:"var(--accent)",color:"var(--accent)",whiteSpace:"nowrap"}} onClick={onGoCrew}>GET VETTED</button>
+          </div>
+        )}
+        {postError && (
+          <div style={{fontSize:11,color:"var(--danger)",lineHeight:1.4}}>{postError}</div>
+        )}
       </div>
 
       <div className="ftabs">
@@ -1068,6 +1151,9 @@ function Feed({ onRoom, profile, onCreateRoom }) {
               <button style={{display:"flex",alignItems:"center",gap:4,background:"none",border:"1px solid transparent",borderRadius:6,padding:"5px 9px",color:likedPosts.has(post.id)?"var(--accent)":"var(--text2)",fontSize:12,cursor:"pointer"}} onClick={()=>handleLike(post.id)}>{likedPosts.has(post.id)?"🐸":"🤍"} {post.likes}</button>
               <button style={{display:"flex",alignItems:"center",gap:4,background:"none",border:"1px solid transparent",borderRadius:6,padding:"5px 9px",color:"var(--text2)",fontSize:12,cursor:"pointer"}} onClick={()=>setActiveComments(post)}>💬 {post.comments}</button>
               <button style={{display:"flex",alignItems:"center",gap:4,background:"none",border:"1px solid transparent",borderRadius:6,padding:"5px 9px",color:"var(--text2)",fontSize:12,cursor:"pointer"}}>↗ Share</button>
+              {(Number(post.fid) === Number(me?.fid) || isArchitect(me?.role)) && (
+                <button title="Delete" style={{display:"flex",alignItems:"center",gap:4,background:"none",border:"1px solid transparent",borderRadius:6,padding:"5px 9px",color:"var(--text2)",fontSize:12,cursor:"pointer",marginLeft:"auto"}} onClick={()=>handleDeletePost(post.id)}>🗑</button>
+              )}
             </div>
           </div>
         ))
@@ -1077,6 +1163,7 @@ function Feed({ onRoom, profile, onCreateRoom }) {
         <CommentsModal 
           post={activeComments} 
           profile={profile} 
+          me={me}
           onClose={() => setActiveComments(null)}
           onCommentAdded={() => handleCommentAdded(activeComments.id)}
           getRelativeTime={getRelativeTime}
@@ -1220,51 +1307,311 @@ function Board() {
 }
 
 // ── CREW ─────────────────────────────────────────────────────
-function Crew() {
-  const [members] = useState([]);
-  const onlineCount = members.filter(m => m.online).length;
-  
+// One member row, with optional Architect admin controls.
+function MemberRow({ m, me, onAction, getRelativeTime }) {
+  const initials = (m.display_name || m.username || "T").slice(0, 1).toUpperCase();
+  const lastActive = m.last_active ? getRelativeTime(m.last_active) : "";
+  const amArchitect = isArchitect(me.role);
+  const isSelf = Number(m.fid) === Number(me.fid);
+  return (
+    <div className="m-card">
+      <div style={{width:44,height:44,borderRadius:"50%",background:"#0a1a2a",display:"flex",alignItems:"center",justifyContent:"center",fontSize:18,flexShrink:0,border:"2px solid var(--border)",overflow:"hidden"}}>
+        {m.pfp_url ? <img src={m.pfp_url} alt="" style={{width:"100%",height:"100%",objectFit:"cover"}}/> : initials}
+      </div>
+      <div style={{flex:1,minWidth:0}}>
+        <div style={{fontSize:14,fontWeight:600,marginBottom:3,display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"}}>
+          <span style={{whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{m.display_name || m.username || "Toad"}</span>
+          <span className={`role-badge ${ROLE_CLASS[m.role]||"role-guest"}`}>{ROLE_LABEL[m.role]||"GUEST"}</span>
+          <span className={`rank-chip r-${(m.rank||"spawn").toLowerCase()}`}>{m.rank||"SPAWN"}</span>
+        </div>
+        <div style={{fontSize:11,color:"var(--text2)",fontFamily:"Space Mono,monospace"}}>
+          {m.username ? `@${m.username}` : `fid ${m.fid}`} · {m.points||0} pts{lastActive?` · active ${lastActive}`:""}
+        </div>
+        {amArchitect && !isSelf && m.role !== "architect" && (
+          <div style={{display:"flex",gap:6,marginTop:8,flexWrap:"wrap"}}>
+            {m.role === "council" ? (
+              <button className="btn-g" style={{fontSize:10}} onClick={()=>onAction(m.fid,"set-role","member")}>DEMOTE</button>
+            ) : (
+              <button className="btn-g" style={{fontSize:10,borderColor:"var(--purple)",color:"var(--purple)"}} onClick={()=>onAction(m.fid,"set-role","council")}>→ COUNCIL</button>
+            )}
+            {!isTrusted(m.role) ? (
+              <button className="btn-g" style={{fontSize:10,borderColor:"var(--green)",color:"var(--green)"}} onClick={()=>onAction(m.fid,"set-role","member")}>MAKE MEMBER</button>
+            ) : (
+              <button className="btn-g" style={{fontSize:10,borderColor:"var(--danger)",color:"var(--danger)"}} onClick={()=>onAction(m.fid,"set-role","guest")}>REVOKE</button>
+            )}
+            <button className="btn-g" style={{fontSize:10,borderColor:"var(--danger)",color:"var(--danger)"}} onClick={()=>onAction(m.fid,"remove")}>REMOVE</button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// A pending application card with approve/reject controls.
+function ApplicationCard({ app, me, onApprove, onReject, getRelativeTime }) {
+  const myFid = Number(me.fid);
+  const alreadyVoted = (app.approver_fids || []).includes(myFid);
+  const count = app.approval_count || 0;
+  const canAct = canVet(me.role);
+  return (
+    <div className="card" style={{marginBottom:10}}>
+      <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:8}}>
+        <div style={{width:38,height:38,borderRadius:"50%",background:"#0a1a2a",display:"flex",alignItems:"center",justifyContent:"center",fontSize:16,flexShrink:0,overflow:"hidden",border:"2px solid var(--border)"}}>
+          {app.pfp_url ? <img src={app.pfp_url} alt="" style={{width:"100%",height:"100%",objectFit:"cover"}}/> : "🐸"}
+        </div>
+        <div style={{flex:1,minWidth:0}}>
+          <div style={{fontSize:13,fontWeight:600}}>{app.display_name || app.username || "Toad"}</div>
+          <div style={{fontSize:11,color:"var(--text2)",fontFamily:"Space Mono,monospace"}}>{app.username?`@${app.username}`:`fid ${app.fid}`} · {getRelativeTime(app.created_at)}</div>
+        </div>
+        <div style={{fontFamily:"Space Mono,monospace",fontSize:11,color:isArchitect(me.role)?"var(--gold)":"var(--accent)",fontWeight:700}}>{count}/3</div>
+      </div>
+      {app.pitch && <div style={{fontSize:13,color:"var(--text)",lineHeight:1.5,marginBottom:10,background:"var(--surface2)",borderRadius:8,padding:"8px 10px"}}>{app.pitch}</div>}
+      {canAct ? (
+        <div style={{display:"flex",gap:8}}>
+          <button className="btn-p" style={{flex:1,opacity:alreadyVoted?0.5:1,cursor:alreadyVoted?"default":"pointer"}} disabled={alreadyVoted} onClick={()=>onApprove(app.id)}>
+            {isArchitect(me.role) ? "APPROVE NOW" : alreadyVoted ? "VOTED ✓" : `APPROVE (${count}/3)`}
+          </button>
+          <button className="btn-g" style={{borderColor:"var(--danger)",color:"var(--danger)"}} onClick={()=>onReject(app.id)}>REJECT</button>
+        </div>
+      ) : (
+        <div style={{fontSize:11,color:"var(--muted)",fontFamily:"Space Mono,monospace",textAlign:"center"}}>Awaiting council review</div>
+      )}
+    </div>
+  );
+}
+
+function Crew({ me, profile, onMeChanged }) {
+  const [members, setMembers] = useState([]);
+  const [apps, setApps] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [showApply, setShowApply] = useState(false);
+  const [pitch, setPitch] = useState("");
+  const [applying, setApplying] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const getRelativeTime = (dateStr) => {
+    if (!dateStr) return "";
+    const diffMs = Date.now() - new Date(dateStr).getTime();
+    const m = Math.floor(diffMs/60000), h = Math.floor(m/60), d = Math.floor(h/24);
+    if (m < 1) return "now";
+    if (m < 60) return `${m}m ago`;
+    if (h < 24) return `${h}h ago`;
+    return `${d}d ago`;
+  };
+
+  const load = async () => {
+    try {
+      const [mRes, aRes] = await Promise.all([
+        fetch("/api/members"),
+        fetch("/api/applications"),
+      ]);
+      if (mRes.ok) {
+        const data = await mRes.json();
+        setMembers(Array.isArray(data) ? data : (data.members || []));
+      }
+      if (aRes.ok) {
+        const data = await aRes.json();
+        setApps(Array.isArray(data) ? data : (data.applications || []));
+      }
+    } catch (e) {
+      console.log("[v0] Error loading crew:", e);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { load(); }, []);
+
+  const myApp = apps.find(a => Number(a.fid) === Number(me.fid));
+  const council = members.filter(m => m.role === "architect" || m.role === "council");
+  const trusted = members.filter(m => m.role === "member");
+  const guests = members.filter(m => m.role === "guest");
+
+  const submitApply = async () => {
+    if (applying) return;
+    setApplying(true);
+    try {
+      const res = await fetch("/api/applications", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fid: profile.fid || 0,
+          username: profile.username || profile.name,
+          display_name: profile.name,
+          pfp_url: profile.photo,
+          pitch: pitch.trim(),
+        }),
+      });
+      if (res.ok) { setShowApply(false); setPitch(""); await load(); }
+    } catch (e) {
+      console.log("[v0] Error applying:", e);
+    } finally {
+      setApplying(false);
+    }
+  };
+
+  const voteApprove = async (appId) => {
+    setBusy(true);
+    try {
+      await fetch(`/api/applications/${appId}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ approverFid: me.fid, action: "approve" }),
+      });
+      await load(); onMeChanged?.();
+    } catch (e) { console.log("[v0] Error approving:", e); }
+    finally { setBusy(false); }
+  };
+
+  const voteReject = async (appId) => {
+    setBusy(true);
+    try {
+      await fetch(`/api/applications/${appId}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ approverFid: me.fid, action: "reject" }),
+      });
+      await load();
+    } catch (e) { console.log("[v0] Error rejecting:", e); }
+    finally { setBusy(false); }
+  };
+
+  const memberAction = async (fid, action, role) => {
+    setBusy(true);
+    try {
+      if (action === "remove") {
+        await fetch(`/api/members/${fid}`, {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ actorFid: me.fid }),
+        });
+      } else if (action === "set-role") {
+        await fetch(`/api/members/${fid}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ actorFid: me.fid, role }),
+        });
+      }
+      await load();
+    } catch (e) { console.log("[v0] Error in member action:", e); }
+    finally { setBusy(false); }
+  };
+
   return (
     <>
       <div className="sec-hdr">THE GUILD</div>
       <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:8,marginBottom:16}}>
-        {[[`${members.length}`,"MEMBERS"],[`${onlineCount}`,"ONLINE"],["0","BUILDING"]].map(([n,l])=>(
+        {[[`${council.length}`,"COUNCIL"],[`${trusted.length}`,"MEMBERS"],[`${apps.length}`,"PENDING"]].map(([n,l])=>(
           <div key={l} style={{background:"var(--surface)",border:"1px solid var(--border)",borderRadius:10,padding:"12px 8px",textAlign:"center"}}>
             <div style={{fontFamily:"Bebas Neue,sans-serif",fontSize:24,color:"var(--accent)",lineHeight:1}}>{n}</div>
             <div style={{fontFamily:"Space Mono,monospace",fontSize:9,color:"var(--muted)",letterSpacing:1,marginTop:2}}>{l}</div>
           </div>
         ))}
       </div>
-      {members.length === 0 ? (
+
+      {/* Guest call-to-action: apply to become a trusted toad */}
+      {!isTrusted(me.role) && (
+        myApp ? (
+          <div className="card" style={{marginBottom:16,textAlign:"center"}}>
+            <div style={{fontSize:28,marginBottom:8}}>⏳</div>
+            <div style={{fontFamily:"Bebas Neue,sans-serif",fontSize:18,color:"var(--accent)",letterSpacing:1}}>APPLICATION PENDING</div>
+            <div style={{fontSize:12,color:"var(--text2)",lineHeight:1.5,marginTop:6}}>You have {myApp.approval_count||0} of 3 council approvals. Trusted toads can post links and join voice/video rooms.</div>
+          </div>
+        ) : (
+          <div className="card" style={{marginBottom:16,textAlign:"center"}}>
+            <div style={{fontSize:28,marginBottom:8}}>🐸</div>
+            <div style={{fontFamily:"Bebas Neue,sans-serif",fontSize:18,color:"var(--accent)",letterSpacing:1}}>BECOME A TRUSTED TOAD</div>
+            <div style={{fontSize:12,color:"var(--text2)",lineHeight:1.5,margin:"6px 0 12px"}}>Get vetted by 3 council toads (or the Architect) to post links and enter voice/video rooms.</div>
+            <button className="btn-p" onClick={()=>setShowApply(true)}>APPLY TO JOIN</button>
+          </div>
+        )
+      )}
+
+      {loading ? (
         <div style={{textAlign:"center",padding:"40px 20px",background:"var(--surface)",border:"1px solid var(--border)",borderRadius:12}}>
-          <div style={{fontSize:40,marginBottom:12}}>🐸</div>
-          <div style={{fontFamily:"Bebas Neue,sans-serif",fontSize:18,color:"var(--accent)",letterSpacing:1,marginBottom:8}}>NO CREW MEMBERS YET</div>
-          <div style={{fontSize:13,color:"var(--text2)",lineHeight:1.5}}>Connect your wallet and invite others to join the guild</div>
+          <div style={{fontSize:24,marginBottom:12,animation:"pulse 1.5s infinite"}}>🐸</div>
+          <div style={{fontSize:13,color:"var(--text2)"}}>Loading crew...</div>
         </div>
       ) : (
-        members.map(m=>(
-          <div key={m.id} className="m-card">
-            <div style={{width:44,height:44,borderRadius:"50%",background:m.bg,display:"flex",alignItems:"center",justifyContent:"center",fontSize:20,flexShrink:0,border:"2px solid var(--border)"}}>{m.emoji}</div>
-            <div style={{flex:1}}>
-              <div style={{fontSize:14,fontWeight:600,marginBottom:2,display:"flex",alignItems:"center",gap:6}}>{m.name}<span className={`rank-chip ${m.rc}`}>{m.rank}</span></div>
-              <div style={{fontSize:11,color:"var(--text2)",fontFamily:"Space Mono,monospace",marginBottom:4}}>{m.handle}</div>
-              <div style={{display:"flex",gap:4,flexWrap:"wrap"}}>
-                {(m.skills||[]).map(s=><span key={s} style={{fontSize:9,fontFamily:"Space Mono,monospace",padding:"2px 6px",borderRadius:4,background:"var(--surface2)",border:"1px solid var(--border)",color:"var(--text2)"}}>{s}</span>)}
-              </div>
-              <div className="xp-bar"><div className="xp-fill" style={{width:`${m.xp||0}%`}}/></div>
+        <>
+          {/* Pending applications (visible to council/architect) */}
+          {canVet(me.role) && apps.length > 0 && (
+            <>
+              <div className="sec-hdr">PENDING APPLICATIONS</div>
+              {apps.map(app=>(
+                <ApplicationCard key={app.id} app={app} me={me} onApprove={voteApprove} onReject={voteReject} getRelativeTime={getRelativeTime}/>
+              ))}
+            </>
+          )}
+
+          {/* Council */}
+          <div className="sec-hdr">COUNCIL</div>
+          {council.length === 0 ? (
+            <div style={{fontSize:12,color:"var(--text2)",padding:"0 0 12px"}}>No council members yet.</div>
+          ) : council.map(m=>(
+            <MemberRow key={m.fid} m={m} me={me} onAction={memberAction} getRelativeTime={getRelativeTime}/>
+          ))}
+
+          {/* Trusted members */}
+          <div className="sec-hdr">TRUSTED TOADS</div>
+          {trusted.length === 0 ? (
+            <div style={{fontSize:12,color:"var(--text2)",padding:"0 0 12px"}}>No trusted members yet.</div>
+          ) : trusted.map(m=>(
+            <MemberRow key={m.fid} m={m} me={me} onAction={memberAction} getRelativeTime={getRelativeTime}/>
+          ))}
+
+          {/* Guests — only the Architect sees the full guest roster for management */}
+          {isArchitect(me.role) && guests.length > 0 && (
+            <>
+              <div className="sec-hdr">GUESTS</div>
+              {guests.map(m=>(
+                <MemberRow key={m.fid} m={m} me={me} onAction={memberAction} getRelativeTime={getRelativeTime}/>
+              ))}
+            </>
+          )}
+        </>
+      )}
+
+      {showApply && (
+        <div className="overlay" onClick={()=>setShowApply(false)}>
+          <div className="smodal" onClick={e=>e.stopPropagation()}>
+            <div className="m-handle"/>
+            <div style={{padding:"0 16px 14px",borderBottom:"1px solid var(--border)"}}>
+              <div style={{fontFamily:"Bebas Neue,sans-serif",fontSize:22,letterSpacing:2,color:"var(--accent)"}}>APPLY TO JOIN</div>
+              <div style={{fontSize:12,color:"var(--text2)"}}>Tell the council why you want in</div>
             </div>
-            <div>{m.online?<div className="on-dot"/>:<div className="off-dot"/>}</div>
+            <div style={{padding:16}}>
+              <textarea value={pitch} onChange={e=>setPitch(e.target.value)} placeholder="What do you build? How will you help the guild?" maxLength={280} style={{width:"100%",minHeight:100,background:"var(--surface2)",border:"1px solid var(--border)",borderRadius:8,padding:"10px 12px",color:"var(--text)",fontSize:13,fontFamily:"DM Sans,sans-serif",resize:"none",outline:"none"}}/>
+              <button className="btn-p" style={{marginTop:12,opacity:applying?0.6:1}} disabled={applying} onClick={submitApply}>{applying?"SUBMITTING...":"SUBMIT APPLICATION"}</button>
+            </div>
+            <div style={{height:16}}/>
           </div>
-        ))
+        </div>
       )}
     </>
   );
 }
 
 // ── ROOMS ─────────────────────────────────────────────────────
-function Rooms({ onRoom }) {
+function Rooms({ onRoom, me, onGoCrew }) {
   const [showCreate, setShowCreate] = useState(false);
   const [rooms,      setRooms]      = useState([]);
+  const trusted = isTrusted(me?.role);
+
+  // Voice/video rooms are restricted to trusted toads.
+  if (!trusted) {
+    return (
+      <>
+        <div className="sec-hdr">ROOMS</div>
+        <div className="locked-card">
+          <div style={{fontSize:40,marginBottom:12}}>🔒</div>
+          <div style={{fontFamily:"Bebas Neue,sans-serif",fontSize:18,color:"var(--accent)",letterSpacing:1,marginBottom:8}}>ROOMS ARE FOR TRUSTED TOADS</div>
+          <div style={{fontSize:13,color:"var(--text2)",lineHeight:1.5,marginBottom:16}}>Voice & video rooms unlock once the council vets you. Apply on the Crew page to join the guild.</div>
+          <button className="btn-p" style={{width:"auto",padding:"8px 20px"}} onClick={onGoCrew}>BECOME A MEMBER</button>
+        </div>
+      </>
+    );
+  }
 
   return (
     <>
@@ -1307,6 +1654,34 @@ export default function App() {
   const [activeRoom, setActiveRoom] = useState(null);
   const [fcUser, setFcUser] = useState(null);
   const [mounted, setMounted] = useState(false);
+  // The current user's membership record (role, rank). Defaults to guest.
+  const [me, setMe] = useState({ fid: null, role: "guest", rank: "SPAWN", points: 0 });
+
+  // Sync identity to the members table and load my role/rank.
+  const syncMe = async (p) => {
+    try {
+      const res = await fetch("/api/members", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fid: p.fid || 0,
+          username: p.username || p.name,
+          display_name: p.name,
+          pfp_url: p.photo,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        // POST returns { me, role }; flatten into a single record.
+        const rec = { ...(data.me || {}), role: data.role || data.me?.role || "guest" };
+        setMe(rec);
+        // Reflect the server-side activity rank on the visible profile badge.
+        setProfile(prev => ({ ...prev, rank: rec.rank || prev.rank }));
+      }
+    } catch (e) {
+      console.log("[v0] Error syncing member:", e);
+    }
+  };
 
   const t = THEMES[theme];
   const pending = TASKS_DATA.filter(x=>!x.done).length;
@@ -1331,13 +1706,14 @@ export default function App() {
           const user = context.user;
           setFcUser(user);
           // Update profile with Farcaster data
-          setProfile(p => ({
-            ...p,
-            name: user.displayName || user.username || p.name,
-            photo: user.pfpUrl || p.photo,
+          const next = {
+            name: user.displayName || user.username || "Builder",
+            photo: user.pfpUrl || null,
             fid: user.fid,
             username: user.username,
-          }));
+          };
+          setProfile(p => ({ ...p, ...next }));
+          await syncMe(next);
         }
       } catch (e) {
         // Not in Farcaster context
@@ -1346,6 +1722,14 @@ export default function App() {
     };
     init();
   }, []);
+
+  // For users outside Farcaster (or with a saved profile), sync once mounted.
+  useEffect(() => {
+    if (mounted && !fcUser) {
+      syncMe(profile);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mounted]);
 
   const saveProfile = ({ name, emoji, rank, photo, theme: thm }) => {
     const p={name,emoji,rank,photo};
@@ -1378,15 +1762,15 @@ export default function App() {
               {profile.photo?<img src={profile.photo} alt="pfp" style={{width:"100%",height:"100%",objectFit:"cover",borderRadius:"50%"}}/>:profile.emoji}
             </div>
             <span style={{fontSize:12,fontWeight:600,color:"var(--text)"}}>{profile.name}</span>
-            <span style={{fontSize:9,fontFamily:"Space Mono,monospace",color:"var(--gold)"}}>{profile.rank}</span>
+            <span className={`role-badge ${ROLE_CLASS[me.role]||"role-guest"}`}>{ROLE_LABEL[me.role]||"GUEST"}</span>
           </div>
         </div>
 
         <div className="content">
-          {tab==="feed"  && <Feed  onRoom={()=>setShowRoom(true)} profile={profile} onCreateRoom={()=>setShowCreateRoom(true)}/>}
+          {tab==="feed"  && <Feed  onRoom={()=>setShowRoom(true)} profile={profile} me={me} onCreateRoom={()=>setShowCreateRoom(true)} onGoCrew={()=>setTab("crew")}/>}
           {tab==="board" && <Board/>}
-          {tab==="rooms" && <Rooms onRoom={()=>setShowRoom(true)}/>}
-          {tab==="crew"  && <Crew/>}
+          {tab==="rooms" && <Rooms onRoom={()=>setShowRoom(true)} me={me} onGoCrew={()=>setTab("crew")}/>}
+          {tab==="crew"  && <Crew me={me} profile={profile} onMeChanged={()=>syncMe(profile.fid?profile:profile)}/>}
         </div>
 
         <div className="bottomnav">

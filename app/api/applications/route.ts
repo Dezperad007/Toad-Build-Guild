@@ -32,6 +32,7 @@ export async function GET() {
   const result = (apps || []).map((a) => ({
     ...a,
     approver_fids: approvalsByApp[a.id] || [],
+    approval_count: (approvalsByApp[a.id] || []).length,
     approvals_needed: APPROVALS_NEEDED,
   }));
 
