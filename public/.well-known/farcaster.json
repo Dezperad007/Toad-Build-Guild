@@ -13,6 +13,20 @@
     "buttonTitle": "Open mini app",
     "splashImageUrl": "https://v0-toad-build-guild.vercel.app/splash.jpg",
     "splashBackgroundColor": "#0D1117",
-    "webhookUrl": "https://v0-toad-build-guild.vercel.app/api/webhook"
+    "webhookUrl": "https://v0-toad-build-guild.vercel.app/api/webhook",
+    "subtitle": "A guild for based builders",
+    "description": "A social guild for onchain builders. Share what you ship, climb the ranks, and join voice & video rooms with a vetted crew of toads.",
+    "screenshotUrls": [
+      "https://v0-toad-build-guild.vercel.app/screenshot-feed.png",
+      "https://v0-toad-build-guild.vercel.app/screenshot-crew.png"
+    ],
+    "primaryCategory": "social",
+    "tags": ["builders", "social", "collab", "onchain", "community"],
+    "heroImageUrl": "https://v0-toad-build-guild.vercel.app/hero.png",
+    "tagline": "Ship together, get vetted",
+    "ogTitle": "Toad Build Guild",
+    "ogDescription": "Join the guild of onchain builders. Ship, get vetted, and collaborate in live rooms.",
+    "ogImageUrl": "https://v0-toad-build-guild.vercel.app/og.png",
+    "castShareUrl": "https://v0-toad-build-guild.vercel.app"
   }
 }
