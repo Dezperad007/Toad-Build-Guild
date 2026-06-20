@@ -44,8 +44,8 @@ function buildCss(t) {
 @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Bebas+Neue&family=DM+Sans:wght@400;500;600&display=swap');
 *{box-sizing:border-box;margin:0;padding:0}
 :root{--bg:${t.bg};--surface:${t.surface};--surface2:${t.surface2};--border:${t.border};--accent:${t.accent};--accent2:${t.accent2};--accent3:${t.accent3};--muted:${t.muted};--text:${t.text};--text2:${t.text2};--danger:${t.danger};--gold:${t.gold};--purple:${t.purple};--green:${t.green}}
-body{background:var(--bg);color:var(--text);font-family:'DM Sans',sans-serif}
-.app{max-width:430px;margin:0 auto;min-height:100vh;background:var(--bg)}
+body{background:var(--bg);color:var(--text);font-family:'DM Sans',sans-serif;overscroll-behavior-y:none;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+.app{max-width:430px;margin:0 auto;min-height:100vh;min-height:100dvh;background:var(--bg)}
  .topbar{position:sticky;top:0;z-index:100;background:${t.bg}ee;backdrop-filter:blur(12px);border-bottom:1px solid var(--border);padding:max(12px,env(safe-area-inset-top)) 16px 12px;display:flex;align-items:center;justify-content:space-between}
 .logo{font-family:'Bebas Neue',sans-serif;font-size:22px;letter-spacing:2px;color:var(--accent);display:flex;align-items:center;gap:8px}
 .avatar-pill{display:flex;align-items:center;gap:6px;background:var(--surface2);border:1px solid var(--border);border-radius:20px;padding:4px 10px 4px 4px;cursor:pointer;transition:all .15s}
@@ -102,8 +102,8 @@ body{background:var(--bg);color:var(--text);font-family:'DM Sans',sans-serif}
 .live-dot::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--accent);animation:pulse 1.2s infinite}
 @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.8)}}
 .overlay{position:fixed;inset:0;background:rgba(0,0,0,0.82);backdrop-filter:blur(4px);z-index:200;display:flex;flex-direction:column;justify-content:flex-end}
-.modal{background:var(--surface);border-top:1px solid var(--border);border-radius:20px 20px 0 0;display:flex;flex-direction:column;height:92vh;overflow:hidden;max-width:430px;width:100%;margin:0 auto}
-.smodal{background:var(--surface);border-top:1px solid var(--border);border-radius:20px 20px 0 0;max-height:88vh;overflow-y:auto;max-width:430px;width:100%;margin:0 auto;padding-bottom:24px}
+.modal{background:var(--surface);border-top:1px solid var(--border);border-radius:20px 20px 0 0;display:flex;flex-direction:column;height:92vh;height:92dvh;overflow:hidden;max-width:430px;width:100%;margin:0 auto}
+.smodal{background:var(--surface);border-top:1px solid var(--border);border-radius:20px 20px 0 0;max-height:88vh;max-height:88dvh;overflow-y:auto;max-width:430px;width:100%;margin:0 auto;padding-bottom:24px}
 .m-handle{width:36px;height:4px;background:var(--border);border-radius:2px;margin:14px auto 10px;flex-shrink:0}
 .rtabs{display:flex;border-bottom:1px solid var(--border);flex-shrink:0}
 .rtab{flex:1;padding:10px;font-family:'Space Mono',monospace;font-size:10px;letter-spacing:1px;text-align:center;cursor:pointer;color:var(--muted);border-bottom:2px solid transparent;transition:all .2s;background:none;border-top:none;border-left:none;border-right:none}
@@ -901,7 +901,7 @@ function CommentsModal({ post, profile, me, onClose, onCommentAdded, getRelative
 
   return (
     <div className="overlay" onClick={onClose}>
-      <div className="smodal" style={{ maxHeight: "80vh", display: "flex", flexDirection: "column" }} onClick={e => e.stopPropagation()}>
+      <div className="smodal" style={{ maxHeight: "80dvh", display: "flex", flexDirection: "column" }} onClick={e => e.stopPropagation()}>
         <div className="m-handle" />
         <div style={{ padding: "0 16px 14px", borderBottom: "1px solid var(--border)" }}>
           <div style={{ fontFamily: "Bebas Neue,sans-serif", fontSize: 22, letterSpacing: 2, color: "var(--accent)" }}>COMMENTS</div>
@@ -1641,7 +1641,7 @@ function InviteModal({ me, onClose }) {
   );
 }
 
-// ── CREW ─────────────────────────────────────────────────────
+// ─��� CREW ─────────────────────────────────────────────────────
 // One member row, with optional Architect admin controls.
 function MemberRow({ m, me, onAction, getRelativeTime }) {
   const initials = (m.display_name || m.username || "T").slice(0, 1).toUpperCase();
