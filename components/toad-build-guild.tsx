@@ -1434,6 +1434,122 @@ function Board({ me }) {
   );
 }
 
+// ── INVITE A TOAD ─────────────────────────────────────────────
+// Trusted members can send an invite directly to a chosen handle.
+// We smart-route per platform: Farcaster casts an @mention, X opens a
+// tweet intent that @mentions them, and ENS/Base names get a copyable
+// invite (you can't DM an arbitrary onchain name).
+const APP_LINK = "https://v0-toad-build-guild.vercel.app";
+
+// Detect the platform from the handle the user typed.
+function detectPlatform(raw) {
+  const h = raw.trim().toLowerCase();
+  if (!h) return "farcaster";
+  if (h.endsWith(".eth") || h.endsWith(".base.eth") || h.includes(".base.")) return "base";
+  if (h.includes("x.com/") || h.includes("twitter.com/")) return "x";
+  if (h.includes("warpcast.com/") || h.includes("farcaster")) return "farcaster";
+  return "farcaster";
+}
+
+// Normalize "@name", "x.com/name", "https://..." → bare handle.
+function cleanHandle(raw) {
+  let h = raw.trim();
+  h = h.replace(/^https?:\/\//i, "").replace(/^(www\.)?(x|twitter)\.com\//i, "").replace(/^(www\.)?warpcast\.com\//i, "");
+  h = h.split(/[/?#]/)[0];
+  return h.replace(/^@/, "");
+}
+
+function InviteModal({ me, onClose }) {
+  const [handle, setHandle] = useState("");
+  const [platform, setPlatform] = useState("farcaster"); // farcaster | x | base
+  const [touchedPlatform, setTouchedPlatform] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const inviter = me?.username ? `@${me.username}` : (me?.display_name || "a toad");
+  const clean = cleanHandle(handle);
+
+  // Auto-detect the platform from the handle until the user picks manually.
+  const onHandleChange = (v) => {
+    setHandle(v);
+    if (!touchedPlatform) setPlatform(detectPlatform(v));
+  };
+
+  const messageFor = (mention) =>
+    `${mention ? mention + " " : ""}You're invited to the Toad Build Guild by ${inviter} — a guild for onchain builders. Ship together, get vetted, climb the ranks. ${APP_LINK}`;
+
+  const send = async () => {
+    if (!clean) return;
+    if (platform === "farcaster") {
+      const text = messageFor(`@${clean}`);
+      try {
+        if (sdk?.actions?.composeCast) { await sdk.actions.composeCast({ text, embeds: [APP_LINK] }); onClose(); return; }
+      } catch (e) { console.log("[v0] composeCast failed:", e); }
+      // Fallback: open Warpcast compose intent in a browser/host.
+      const url = `https://warpcast.com/~/compose?text=${encodeURIComponent(text)}&embeds[]=${encodeURIComponent(APP_LINK)}`;
+      try { if (sdk?.actions?.openUrl) { await sdk.actions.openUrl(url); onClose(); return; } } catch {}
+      window.open(url, "_blank");
+      onClose();
+    } else if (platform === "x") {
+      const text = messageFor(`@${clean}`);
+      const url = `https://x.com/intent/tweet?text=${encodeURIComponent(text)}`;
+      try { if (sdk?.actions?.openUrl) { await sdk.actions.openUrl(url); onClose(); return; } } catch {}
+      window.open(url, "_blank");
+      onClose();
+    } else {
+      // Base / ENS name: copy a ready-to-send invite to the clipboard.
+      const text = messageFor(clean ? `Hey ${clean},` : "");
+      try { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(()=>setCopied(false), 2000); }
+      catch { console.log("[v0] clipboard write failed"); }
+    }
+  };
+
+  const PLATFORMS = [["farcaster","Farcaster"],["x","X"],["base","Base / ENS"]];
+  const cta = platform === "base" ? (copied ? "✓ COPIED INVITE" : "COPY INVITE") : platform === "x" ? "OPEN TWEET" : "OPEN CAST";
+
+  return (
+    <div className="overlay" onClick={onClose}>
+      <div className="smodal" onClick={e=>e.stopPropagation()}>
+        <div className="m-handle"/>
+        <div style={{padding:"0 16px 14px",borderBottom:"1px solid var(--border)"}}>
+          <div style={{fontFamily:"Bebas Neue,sans-serif",fontSize:22,letterSpacing:2,color:"var(--accent)"}}>INVITE A TOAD</div>
+          <div style={{fontSize:12,color:"var(--text2)"}}>Send an invite to any handle</div>
+        </div>
+        <div style={{padding:16}}>
+          <div style={{fontFamily:"Space Mono,monospace",fontSize:10,color:"var(--muted)",letterSpacing:1,marginBottom:6}}>PLATFORM</div>
+          <div style={{display:"flex",gap:6,marginBottom:14}}>
+            {PLATFORMS.map(([v,l])=>(
+              <button key={v} onClick={()=>{ setPlatform(v); setTouchedPlatform(true); }}
+                style={{flex:1,padding:"9px 4px",borderRadius:8,border:`1px solid ${platform===v?"var(--accent)":"var(--border)"}`,background:platform===v?"color-mix(in srgb, var(--accent) 12%, transparent)":"var(--surface2)",color:platform===v?"var(--accent)":"var(--text2)",fontFamily:"Space Mono,monospace",fontSize:11,letterSpacing:.5,cursor:"pointer"}}>
+                {l}
+              </button>
+            ))}
+          </div>
+
+          <div style={{fontFamily:"Space Mono,monospace",fontSize:10,color:"var(--muted)",letterSpacing:1,marginBottom:6}}>HANDLE</div>
+          <input
+            value={handle}
+            onChange={e=>onHandleChange(e.target.value)}
+            placeholder={platform==="base"?"builder.base.eth":platform==="x"?"@handle on X":"@handle on Farcaster"}
+            autoFocus
+            style={{width:"100%",background:"var(--surface2)",border:"1px solid var(--border)",borderRadius:8,padding:"11px 12px",color:"var(--text)",fontSize:14,fontFamily:"DM Sans,sans-serif",outline:"none"}}
+          />
+
+          {clean && (
+            <div style={{fontSize:11,color:"var(--text2)",lineHeight:1.5,marginTop:10,background:"var(--surface2)",border:"1px solid var(--border)",borderRadius:8,padding:"10px 12px"}}>
+              {platform==="base"
+                ? `Copies an invite for "${clean}" — paste it anywhere you can reach them.`
+                : `Opens a prefilled ${platform==="x"?"tweet":"cast"} that @mentions ${clean} with your guild link.`}
+            </div>
+          )}
+
+          <button className="btn-p" style={{marginTop:14,opacity:clean?1:0.5}} disabled={!clean} onClick={send}>{cta}</button>
+        </div>
+        <div style={{height:16}}/>
+      </div>
+    </div>
+  );
+}
+
 // ── CREW ─────────────────────────────────────────────────────
 // One member row, with optional Architect admin controls.
 function MemberRow({ m, me, onAction, getRelativeTime }) {
@@ -1516,6 +1632,7 @@ function Crew({ me, profile, onMeChanged }) {
   const [pitch, setPitch] = useState("");
   const [applying, setApplying] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [showInvite, setShowInvite] = useState(false);
 
   const getRelativeTime = (dateStr) => {
     if (!dateStr) return "";
@@ -1637,6 +1754,13 @@ function Crew({ me, profile, onMeChanged }) {
         ))}
       </div>
 
+      {/* Trusted toads can recruit: send an invite directly to a handle */}
+      {isTrusted(me.role) && (
+        <button className="add-dashed" style={{width:"100%",marginBottom:16}} onClick={()=>setShowInvite(true)}>
+          ✉️ INVITE A TOAD
+        </button>
+      )}
+
       {/* Guest call-to-action: apply to become a trusted toad */}
       {!isTrusted(me.role) && (
         myApp ? (
@@ -1716,6 +1840,8 @@ function Crew({ me, profile, onMeChanged }) {
           </div>
         </div>
       )}
+
+      {showInvite && <InviteModal me={me} onClose={()=>setShowInvite(false)}/>}
     </>
   );
 }
