@@ -524,20 +524,31 @@ function VoiceRoom({ onClose, profile, room }) {
   const [mediaError, setMediaError] = useState("");
   const [needsNewTab, setNeedsNewTab] = useState(false);
   const [requesting, setRequesting] = useState(false);
+  const [appUrl, setAppUrl] = useState("");
   const endRef = useRef();
   const streamRef = useRef(null);
 
   // Are we embedded in an iframe (v0 preview, Farcaster/Base Mini App host)?
   const inIframe = typeof window !== "undefined" && (() => { try { return window.self !== window.top; } catch { return true; } })();
 
-  // Open the full app in a real browser tab where camera/mic permissions work
-  const openInBrowser = async () => {
-    const url = typeof window !== "undefined" ? window.location.href : "";
+  // Capture the app URL on mount (window is not available during SSR)
+  useEffect(() => {
+    try { setAppUrl(window.location.href); } catch {}
+  }, []);
+
+  // Try the Base/Farcaster SDK first; returns true if it handled the open
+  const openViaSdk = async () => {
     try {
-      // Prefer the Farcaster SDK so it opens correctly inside Base/Warpcast
-      if (sdk?.actions?.openUrl) { await sdk.actions.openUrl(url); return; }
+      if (sdk?.actions?.openUrl) { await sdk.actions.openUrl(appUrl || window.location.href); return true; }
     } catch {}
-    try { window.open(url, "_blank", "noopener,noreferrer"); } catch {}
+    return false;
+  };
+
+  // Anchor click handler: let the SDK open it inside Base/Warpcast,
+  // otherwise allow the native anchor navigation (new tab) to proceed.
+  const handleOpenClick = async (e) => {
+    const handled = await openViaSdk();
+    if (handled && e?.preventDefault) e.preventDefault();
   };
 
   useEffect(()=>{ endRef.current?.scrollIntoView({behavior:"smooth"}); },[msgs]);
@@ -700,7 +711,7 @@ function VoiceRoom({ onClose, profile, room }) {
               <div style={{margin:"0 16px 10px",background:"rgba(255,74,58,0.12)",border:"1px solid var(--danger)",borderRadius:8,padding:"10px 12px",fontSize:11,color:"var(--danger)",lineHeight:1.4}}>
                 {mediaError}
                 {needsNewTab&&(
-                  <button onClick={openInBrowser} style={{marginTop:8,width:"100%",background:"var(--accent)",color:"#fff",border:"none",borderRadius:6,padding:"8px 12px",fontSize:11,fontWeight:700,letterSpacing:0.5,cursor:"pointer"}}>OPEN IN BROWSER ↗</button>
+                  <a href={appUrl||"#"} target="_blank" rel="noopener noreferrer" onClick={handleOpenClick} style={{display:"block",textAlign:"center",textDecoration:"none",marginTop:8,width:"100%",background:"var(--accent)",color:"#fff",border:"none",borderRadius:6,padding:"8px 12px",fontSize:11,fontWeight:700,letterSpacing:0.5,cursor:"pointer",boxSizing:"border-box"}}>OPEN IN BROWSER ↗</a>
                 )}
               </div>
             )}
