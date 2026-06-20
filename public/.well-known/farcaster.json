@@ -15,7 +15,7 @@
     "splashBackgroundColor": "#0D1117",
     "webhookUrl": "https://v0-toad-build-guild.vercel.app/api/webhook",
     "subtitle": "A guild for based builders",
-    "description": "A social guild for onchain builders. Share what you ship, climb the ranks, and join voice & video rooms with a vetted crew of toads.",
+    "description": "A social guild for onchain builders. Share what you ship, climb the ranks, and join voice and video rooms with a vetted crew of toads.",
     "screenshotUrls": [
       "https://v0-toad-build-guild.vercel.app/screenshot-feed.png",
       "https://v0-toad-build-guild.vercel.app/screenshot-crew.png"
