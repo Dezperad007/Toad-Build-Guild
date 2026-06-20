@@ -13,8 +13,8 @@ export const metadata: Metadata = {
   keywords: ['social', 'messaging', 'community', 'farcaster', 'base', 'web3'],
   authors: [{ name: 'Toad Builders' }],
   openGraph: {
-    title: 'Toad Build Guild - Local News Fast',
-    description: 'Get breaking news and updates from your community in real-time',
+    title: 'Toad Build Guild - A guild for builders',
+    description: 'A social guild for onchain builders. Share what you ship, climb the ranks, and join voice and video rooms with a vetted crew of toads.',
     url: 'https://v0-toad-build-guild.vercel.app',
     siteName: 'Toad Build Guild',
     images: [
@@ -31,7 +31,7 @@ export const metadata: Metadata = {
   twitter: {
     card: 'summary_large_image',
     title: 'Toad Build Guild',
-    description: 'Grow, Raid & Rise in Stoke Fire',
+    description: 'A social guild for onchain builders. Ship together, get vetted.',
     images: ['https://v0-toad-build-guild.vercel.app/image.jpg'],
   },
   icons: {

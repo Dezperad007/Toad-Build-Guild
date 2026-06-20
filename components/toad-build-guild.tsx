@@ -25,6 +25,20 @@ const containsLink = (text) => /(https?:\/\/|www\.|[a-z0-9-]+\.(com|org|net|io|x
 const ROLE_LABEL = { architect: "ARCHITECT", council: "COUNCIL", member: "MEMBER", guest: "GUEST" };
 const ROLE_CLASS = { architect: "role-arch", council: "role-council", member: "role-member", guest: "role-guest" };
 
+// ── ENVIRONMENT / BASE MODE ───────────────────────────────────
+// The app runs in 3 kinds of host: the Base app, a Farcaster client
+// (e.g. Warpcast), or a plain web browser. We detect the host via the
+// Mini App SDK so the app works everywhere.
+const BASE_CLIENT_FID = 309857;       // Coinbase Wallet / Base app
+const FARCASTER_CLIENT_FIDS = [9152]; // Warpcast / Farcaster
+const ENV_LABEL = { base: "BASE", farcaster: "FARCASTER", miniapp: "MINI APP", web: "WEB" };
+// Map a host clientFid to one of our environment keys.
+function clientFidToEnv(clientFid) {
+  if (clientFid === BASE_CLIENT_FID) return "base";
+  if (FARCASTER_CLIENT_FIDS.includes(clientFid)) return "farcaster";
+  return "miniapp";
+}
+
 function buildCss(t) {
   return `
 @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Bebas+Neue&family=DM+Sans:wght@400;500;600&display=swap');
@@ -32,12 +46,12 @@ function buildCss(t) {
 :root{--bg:${t.bg};--surface:${t.surface};--surface2:${t.surface2};--border:${t.border};--accent:${t.accent};--accent2:${t.accent2};--accent3:${t.accent3};--muted:${t.muted};--text:${t.text};--text2:${t.text2};--danger:${t.danger};--gold:${t.gold};--purple:${t.purple};--green:${t.green}}
 body{background:var(--bg);color:var(--text);font-family:'DM Sans',sans-serif}
 .app{max-width:430px;margin:0 auto;min-height:100vh;background:var(--bg)}
-.topbar{position:sticky;top:0;z-index:100;background:${t.bg}ee;backdrop-filter:blur(12px);border-bottom:1px solid var(--border);padding:12px 16px;display:flex;align-items:center;justify-content:space-between}
+ .topbar{position:sticky;top:0;z-index:100;background:${t.bg}ee;backdrop-filter:blur(12px);border-bottom:1px solid var(--border);padding:max(12px,env(safe-area-inset-top)) 16px 12px;display:flex;align-items:center;justify-content:space-between}
 .logo{font-family:'Bebas Neue',sans-serif;font-size:22px;letter-spacing:2px;color:var(--accent);display:flex;align-items:center;gap:8px}
 .avatar-pill{display:flex;align-items:center;gap:6px;background:var(--surface2);border:1px solid var(--border);border-radius:20px;padding:4px 10px 4px 4px;cursor:pointer;transition:all .15s}
 .avatar-pill:hover{border-color:var(--accent)}
 .avatar-sm{width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent2));display:flex;align-items:center;justify-content:center;font-size:15px;overflow:hidden}
-.bottomnav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:430px;z-index:100;background:${t.bg}f5;backdrop-filter:blur(16px);border-top:1px solid var(--border);display:flex;padding:8px 0 16px}
+ .bottomnav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:430px;z-index:100;background:${t.bg}f5;backdrop-filter:blur(16px);border-top:1px solid var(--border);display:flex;padding:8px 0 max(16px,env(safe-area-inset-bottom))}
 .nav-item{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;padding:6px 4px;transition:all .2s;position:relative}
 .nav-item .ni{font-size:20px;color:var(--muted);transition:all .2s;display:flex;align-items:center;justify-content:center}
 .nav-item .nl{font-size:9px;letter-spacing:1px;font-family:'Space Mono',monospace;color:var(--muted);transition:all .2s}
@@ -63,6 +77,13 @@ body{background:var(--bg);color:var(--text);font-family:'DM Sans',sans-serif}
 .role-member{background:${t.green}1a;color:var(--green);border:1px solid ${t.green}55}
 .role-guest{background:${t.muted}18;color:var(--text2);border:1px solid var(--border)}
 .locked-card{position:relative;text-align:center;padding:24px 18px;background:var(--surface);border:1px dashed var(--border);border-radius:12px}
+.env-chip{font-size:8px;font-family:'Space Mono',monospace;padding:2px 7px;border-radius:5px;letter-spacing:.5px;font-weight:700;border:1px solid var(--border);color:var(--text2);background:var(--surface2);white-space:nowrap}
+.env-base{color:#3d8bff;border-color:#3d8bff66;background:#3d8bff14}
+.env-farcaster{color:var(--purple);border-color:var(--purple);background:${t.purple}14}
+.env-miniapp{color:var(--accent);border-color:var(--accent)}
+.bm-seg{display:flex;gap:6px}
+.bm-opt{flex:1;padding:10px;border-radius:8px;border:1px solid var(--border);background:var(--surface2);color:var(--text2);font-family:'Space Mono',monospace;font-size:11px;letter-spacing:.5px;cursor:pointer;text-align:center}
+.bm-opt.sel{border-color:var(--accent);color:var(--accent);background:${t.accent}14}
 .tag{font-size:9px;font-family:'Space Mono',monospace;padding:2px 7px;border-radius:4px;letter-spacing:1px;border:1px solid var(--border)}
 .tag-build{border-color:${t.accent2}55;color:var(--accent2);background:${t.accent2}0d}
 .tag-idea{border-color:${t.accent3}55;color:var(--accent3);background:${t.accent3}0d}
@@ -323,7 +344,7 @@ function ChatMsg({ msg, onReact, onThread }) {
 }
 
 // ── SETTINGS ─────────────────────────────────────────────────
-function Settings({ profile, theme, onSave, onClose }) {
+function Settings({ profile, theme, env, baseMode, baseActive, onBaseMode, onSave, onClose }) {
   const [name,  setName]  = useState(profile.name);
   const [emoji, setEmoji] = useState(profile.emoji);
   const [rank,  setRank]  = useState(profile.rank);
@@ -418,6 +439,20 @@ function Settings({ profile, theme, onSave, onClose }) {
                 </div>
               </div>
             ))}
+          </div>
+        </div>
+
+        <div className="s-section" style={{marginTop:16}}>
+          <div className="s-label">BASE MODE</div>
+          <div className="bm-seg">
+            {[["auto","AUTO"],["on","ON"],["off","OFF"]].map(([v,l])=>(
+              <button key={v} className={`bm-opt${baseMode===v?" sel":""}`} onClick={()=>onBaseMode(v)}>{l}</button>
+            ))}
+          </div>
+          <div style={{fontSize:11,color:"var(--text2)",lineHeight:1.5,marginTop:8,fontFamily:"Space Mono,monospace"}}>
+            Host: {ENV_LABEL[env]||"WEB"} · Base features {baseActive?"ON":"OFF"}
+            <br/>
+            {baseMode==="auto"?"Auto-follows the app you open in (Base, Farcaster, or web).":baseMode==="on"?"Forcing Base behaviors on.":"Base behaviors off — plain web mode."}
           </div>
         </div>
 
@@ -1264,7 +1299,7 @@ function Board() {
 
       <div className="card" style={{marginBottom:16}}>
         <div style={{display:"flex",justifyContent:"space-between",marginBottom:8}}>
-          <span style={{fontFamily:"Space Mono,monospace",fontSize:11,color:"var(--text2)",letterSpacing:1}}>SPRINT PROGRESS</span>
+          <span style={{fontFamily:"Space Mono,monospace",fontSize:11,color:"var(--text2)",letterSpacing:1}}>MODULAR MISSION PROGRESS</span>
           <span style={{fontFamily:"Space Mono,monospace",fontSize:12,color:"var(--accent)"}}>{done}/{tasks.length}</span>
         </div>
         <div className="xp-bar" style={{height:6}}><div className="xp-fill" style={{width:tasks.length?`${(done/tasks.length)*100}%`:"0%"}}/></div>
@@ -1294,6 +1329,18 @@ function Board() {
           </div>
         );
       })}
+
+      {filtered.length===0 && (
+        <div style={{textAlign:"center",padding:"36px 20px",background:"var(--surface)",border:"1px solid var(--border)",borderRadius:12,marginBottom:16}}>
+          <div style={{fontSize:36,marginBottom:10}}>📋</div>
+          <div style={{fontFamily:"Bebas Neue,sans-serif",fontSize:18,color:"var(--accent)",letterSpacing:1,marginBottom:6}}>
+            {filter==="done" ? "NO COMPLETED MISSIONS YET" : filter==="todo" ? "NO OPEN MISSIONS" : "NO MISSIONS ON THE BOARD"}
+          </div>
+          <div style={{fontSize:13,color:"var(--text2)",lineHeight:1.5}}>
+            {filter==="all" ? "Add a task to a project to start tracking your build missions." : "Switch filters or add a new task to get going."}
+          </div>
+        </div>
+      )}
 
       <div style={{display:"flex",gap:8,marginBottom:8}}>
         <button className="add-dashed" style={{flex:2}} onClick={()=>setShowAdd(true)}>+ ADD TASK</button>
@@ -1656,6 +1703,15 @@ export default function App() {
   const [mounted, setMounted] = useState(false);
   // The current user's membership record (role, rank). Defaults to guest.
   const [me, setMe] = useState({ fid: null, role: "guest", rank: "SPAWN", points: 0 });
+  // Detected host environment: 'base' | 'farcaster' | 'miniapp' | 'web'.
+  const [env, setEnv] = useState("web");
+  // User override for Base behaviors: 'auto' (follow detection) | 'on' | 'off'.
+  const [baseMode, setBaseMode] = useState("auto");
+  // Safe-area insets reported by the host (notches / home indicator).
+  const [safeArea, setSafeArea] = useState({ top: 0, bottom: 0, left: 0, right: 0 });
+  const isMiniApp = env !== "web";
+  // Effective Base mode after applying the manual override.
+  const baseActive = baseMode === "on" ? true : baseMode === "off" ? false : (env === "base");
 
   // Sync identity to the members table and load my role/rank.
   const syncMe = async (p) => {
@@ -1693,19 +1749,41 @@ export default function App() {
       if (savedTheme && THEMES[savedTheme]) setTheme(savedTheme);
       const savedProfile = localStorage.getItem("toad_profile");
       if (savedProfile) setProfile(JSON.parse(savedProfile));
+      const savedBaseMode = localStorage.getItem("toad_base_mode");
+      if (savedBaseMode) setBaseMode(savedBaseMode);
     } catch {}
     setMounted(true);
   }, []);
 
-  // Get Farcaster user context and call sdk.actions.ready()
+  // Detect the host environment (Base / Farcaster / web), pull user
+  // context, and signal readiness. Works in every environment.
   useEffect(() => {
     const init = async () => {
+      let inMiniApp = false;
+      try {
+        // isInMiniApp resolves false in a plain browser (with a short timeout).
+        inMiniApp = await sdk.isInMiniApp();
+      } catch {
+        inMiniApp = false;
+      }
+
+      if (!inMiniApp) {
+        // Plain web browser: fully functional, no SDK host to signal.
+        setEnv("web");
+        return;
+      }
+
       try {
         const context = await sdk.context;
+        // Identify which Mini App host we're in via its clientFid.
+        const clientFid = context?.client?.clientFid;
+        setEnv(clientFidToEnv(clientFid));
+        // Respect device safe-area insets (notch / home indicator).
+        if (context?.client?.safeAreaInsets) setSafeArea(context.client.safeAreaInsets);
+
         if (context?.user) {
           const user = context.user;
           setFcUser(user);
-          // Update profile with Farcaster data
           const next = {
             name: user.displayName || user.username || "Builder",
             photo: user.pfpUrl || null,
@@ -1716,9 +1794,12 @@ export default function App() {
           await syncMe(next);
         }
       } catch (e) {
-        // Not in Farcaster context
+        console.log("[v0] Mini app context error:", e);
+        setEnv("miniapp");
+      } finally {
+        // Hide the host splash screen now that the UI is ready.
+        try { await sdk.actions.ready(); } catch {}
       }
-      sdk.actions.ready();
     };
     init();
   }, []);
@@ -1741,7 +1822,7 @@ export default function App() {
     <>
       <style>{buildCss(t)}</style>
       <div className="app">
-        <div className="topbar">
+        <div className="topbar" style={safeArea.top?{paddingTop:`max(12px, ${safeArea.top}px)`}:undefined}>
           <div className="logo">
             <svg width="44" height="44" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
               <ellipse cx="16" cy="19" rx="12" ry="9" fill="#3ab4ff"/>
@@ -1757,12 +1838,17 @@ export default function App() {
             </svg>
             TOAD BUILD GUILD
           </div>
-          <div className="avatar-pill" onClick={()=>setShowSet(true)}>
-            <div className="avatar-sm">
-              {profile.photo?<img src={profile.photo} alt="pfp" style={{width:"100%",height:"100%",objectFit:"cover",borderRadius:"50%"}}/>:profile.emoji}
+          <div style={{display:"flex",alignItems:"center",gap:8}}>
+            <span className={`env-chip ${baseActive?"env-base":`env-${env}`}`} title={`Host: ${ENV_LABEL[env]}${baseActive?" · Base mode on":""}`}>
+              {baseActive ? "BASE" : ENV_LABEL[env]}
+            </span>
+            <div className="avatar-pill" onClick={()=>setShowSet(true)}>
+              <div className="avatar-sm">
+                {profile.photo?<img src={profile.photo} alt="pfp" style={{width:"100%",height:"100%",objectFit:"cover",borderRadius:"50%"}}/>:profile.emoji}
+              </div>
+              <span style={{fontSize:12,fontWeight:600,color:"var(--text)"}}>{profile.name}</span>
+              <span className={`role-badge ${ROLE_CLASS[me.role]||"role-guest"}`}>{ROLE_LABEL[me.role]||"GUEST"}</span>
             </div>
-            <span style={{fontSize:12,fontWeight:600,color:"var(--text)"}}>{profile.name}</span>
-            <span className={`role-badge ${ROLE_CLASS[me.role]||"role-guest"}`}>{ROLE_LABEL[me.role]||"GUEST"}</span>
           </div>
         </div>
 
@@ -1773,7 +1859,7 @@ export default function App() {
           {tab==="crew"  && <Crew me={me} profile={profile} onMeChanged={()=>syncMe(profile.fid?profile:profile)}/>}
         </div>
 
-        <div className="bottomnav">
+        <div className="bottomnav" style={safeArea.bottom?{paddingBottom:`max(16px, ${safeArea.bottom}px)`}:undefined}>
           {[
             {id:"feed",  icon:"📡", label:"FEED"},
             {id:"board", icon:"📋", label:"BOARD", badge:pending},
@@ -1804,7 +1890,7 @@ export default function App() {
         </div>
 
         {showRoom&&<VoiceRoom onClose={()=>{setShowRoom(false);setActiveRoom(null);}} profile={profile} room={activeRoom}/>}
-        {showSet&&<Settings profile={profile} theme={theme} onSave={saveProfile} onClose={()=>setShowSet(false)}/>}
+        {showSet&&<Settings profile={profile} theme={theme} env={env} baseMode={baseMode} baseActive={baseActive} onBaseMode={(m)=>{ setBaseMode(m); try{ localStorage.setItem("toad_base_mode",m); }catch{} }} onSave={saveProfile} onClose={()=>setShowSet(false)}/>}
         {showCreateRoom&&<CreateRoomModal onClose={()=>setShowCreateRoom(false)} onCreate={(r)=>{setActiveRoom(r);setShowCreateRoom(false);setShowRoom(true);}}/>}
       </div>
     </>
