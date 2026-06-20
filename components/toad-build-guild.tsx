@@ -1165,15 +1165,15 @@ function Feed({ onRoom, profile, me, onCreateRoom, onGoCrew }) {
         </div>
       ) : (
         filtered.map(post=>(
-          <div key={post.id} className="card">
+          <div key={post.id} className="card" style={Number(post.fid)===-1?{borderColor:"var(--accent)",background:"var(--surface)"}:undefined}>
             <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:10}}>
-              <div style={{width:36,height:36,borderRadius:"50%",background:"#0a1a2a",display:"flex",alignItems:"center",justifyContent:"center",fontSize:16,flexShrink:0,overflow:"hidden",border:"2px solid var(--border)"}}>
-                {post.pfp_url ? (
+              <div style={{width:36,height:36,borderRadius:"50%",background:Number(post.fid)===-1?"linear-gradient(135deg,var(--accent),var(--accent2))":"#0a1a2a",display:"flex",alignItems:"center",justifyContent:"center",fontSize:16,flexShrink:0,overflow:"hidden",border:"2px solid var(--border)"}}>
+                {Number(post.fid)===-1 ? "🛡️" : post.pfp_url ? (
                   <img src={post.pfp_url} alt="" style={{width:"100%",height:"100%",objectFit:"cover"}}/>
                 ) : "🐸"}
               </div>
               <div style={{flex:1}}>
-                <div style={{fontSize:13,fontWeight:600,display:"flex",alignItems:"center",gap:6}}>{post.display_name || post.username || "Builder"}<span className={`rank-chip r-${(post.rank||"spawn").toLowerCase()}`}>{post.rank||"SPAWN"}</span></div>
+                <div style={{fontSize:13,fontWeight:600,display:"flex",alignItems:"center",gap:6}}>{post.display_name || post.username || "Builder"}{Number(post.fid)===-1 ? <span className="role-badge role-arch">OVERSEER</span> : <span className={`rank-chip r-${(post.rank||"spawn").toLowerCase()}`}>{post.rank||"SPAWN"}</span>}</div>
                 <div style={{display:"flex",alignItems:"center",gap:8}}>
                   <span style={{fontSize:11,color:"var(--text2)",fontFamily:"Space Mono,monospace"}}>{getRelativeTime(post.created_at)}</span>
                   <span className={`tag tag-${post.tag}`}>{post.tag.toUpperCase()}</span>
@@ -1270,23 +1270,97 @@ function ManageProjectsModal({ projects, onClose, onAdd, onRemove }) {
   );
 }
 
-function Board() {
-  const [tasks,    setTasks]    = useState(()=>{ try{ const s=localStorage.getItem("toad_tasks"); return s?JSON.parse(s):TASKS_DATA; }catch{ return TASKS_DATA; } });
+function Board({ me }) {
+  const [missions, setMissions] = useState([]);
+  const [loading,  setLoading]  = useState(true);
   const [projects, setProjects] = useState(()=>{ try{ const s=localStorage.getItem("toad_projects"); return s?JSON.parse(s):DEFAULT_PROJECTS; }catch{ return DEFAULT_PROJECTS; } });
   const [filter,   setFilter]   = useState("all");
   const [showAdd,  setShowAdd]  = useState(false);
   const [showMgr,  setShowMgr]  = useState(false);
 
-  const saveTasks = t => { setTasks(t); try{ localStorage.setItem("toad_tasks",JSON.stringify(t)); }catch{} };
   const saveProjects = p => { setProjects(p); try{ localStorage.setItem("toad_projects",JSON.stringify(p)); }catch{} };
+  const myName = me?.display_name || me?.username || "A toad builder";
 
-  const toggle  = id   => saveTasks(tasks.map(x=>x.id===id?{...x,done:!x.done}:x));
-  const addTask = task => saveTasks([...tasks, task]);
+  // Load missions from the database.
+  const load = async () => {
+    try {
+      const res = await fetch("/api/missions");
+      if (res.ok) setMissions(await res.json());
+    } catch (e) {
+      console.log("[v0] Error loading missions:", e);
+    } finally {
+      setLoading(false);
+    }
+  };
+  useEffect(()=>{ load(); }, []);
+
+  // Create a mission tied to the current toad.
+  const addTask = async (task) => {
+    try {
+      const res = await fetch("/api/missions", {
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({
+          title: task.title,
+          project: task.app,
+          assignee: task.assignee,
+          priority: task.priority,
+          creator_fid: me?.fid ?? null,
+          creator_name: myName,
+        }),
+      });
+      if (res.ok) { const m = await res.json(); setMissions(ms=>[m, ...ms]); }
+    } catch (e) {
+      console.log("[v0] Error adding mission:", e);
+    }
+  };
+
+  // Toggle completion. Completing auto-announces to the feed via the Overseer.
+  const toggle = async (mission) => {
+    const next = !mission.done;
+    setMissions(ms=>ms.map(x=>x.id===mission.id?{...x, done: next, completed_by_name: next?myName:null}:x));
+    try {
+      const res = await fetch(`/api/missions/${mission.id}`, {
+        method:"PATCH",
+        headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({ actorFid: me?.fid ?? null, actorName: myName, done: next }),
+      });
+      if (res.ok) { const updated = await res.json(); setMissions(ms=>ms.map(x=>x.id===mission.id?updated:x)); }
+    } catch (e) {
+      console.log("[v0] Error toggling mission:", e);
+    }
+  };
+
+  // Delete a mission (creator or Architect only — enforced server-side too).
+  const removeMission = async (mission) => {
+    setMissions(ms=>ms.filter(x=>x.id!==mission.id));
+    try {
+      await fetch(`/api/missions/${mission.id}`, {
+        method:"DELETE",
+        headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({ actorFid: me?.fid ?? null }),
+      });
+    } catch (e) {
+      console.log("[v0] Error deleting mission:", e);
+    }
+  };
+
   const addProject = p => { if(!projects.find(x=>x.id===p.id)) saveProjects([...projects,p]); };
-  const removeProject = id => { saveProjects(projects.filter(p=>p.id!==id)); saveTasks(tasks.filter(t=>t.app!==id)); };
+  const removeProject = id => { saveProjects(projects.filter(p=>p.id!==id)); };
 
-  const filtered = filter==="all"?tasks:filter==="todo"?tasks.filter(t=>!t.done):tasks.filter(t=>t.done);
-  const done = tasks.filter(t=>t.done).length;
+  const filtered = filter==="all"?missions:filter==="todo"?missions.filter(t=>!t.done):missions.filter(t=>t.done);
+  const done = missions.filter(t=>t.done).length;
+
+  // Whether the current toad may delete a given mission.
+  const canDelete = (m) => Number(m.creator_fid) === Number(me?.fid) || isArchitect(me?.role);
+
+  // Group filtered missions by their project, using local project meta for icon/name.
+  const byProject = {};
+  filtered.forEach(t=>{ const key=t.project||"GENERAL"; (byProject[key]=byProject[key]||[]).push(t); });
+  const groups = Object.keys(byProject).map(key=>{
+    const proj = projects.find(p=>p.id===key);
+    return { id:key, name: proj?proj.name:key, icon: proj?proj.icon:"📦", items: byProject[key] };
+  });
 
   return (
     <>
@@ -1300,37 +1374,37 @@ function Board() {
       <div className="card" style={{marginBottom:16}}>
         <div style={{display:"flex",justifyContent:"space-between",marginBottom:8}}>
           <span style={{fontFamily:"Space Mono,monospace",fontSize:11,color:"var(--text2)",letterSpacing:1}}>MODULAR MISSION PROGRESS</span>
-          <span style={{fontFamily:"Space Mono,monospace",fontSize:12,color:"var(--accent)"}}>{done}/{tasks.length}</span>
+          <span style={{fontFamily:"Space Mono,monospace",fontSize:12,color:"var(--accent)"}}>{done}/{missions.length}</span>
         </div>
-        <div className="xp-bar" style={{height:6}}><div className="xp-fill" style={{width:tasks.length?`${(done/tasks.length)*100}%`:"0%"}}/></div>
+        <div className="xp-bar" style={{height:6}}><div className="xp-fill" style={{width:missions.length?`${(done/missions.length)*100}%`:"0%"}}/></div>
       </div>
 
-      {projects.map(proj=>{
-        const ts=filtered.filter(t=>t.app===proj.id);
-        if(!ts.length) return null;
-        return (
-          <div key={proj.id} style={{marginBottom:20}}>
-            <div style={{fontFamily:"Bebas Neue,sans-serif",fontSize:18,letterSpacing:1.5,marginBottom:10,display:"flex",alignItems:"center",gap:8}}>
-              {proj.icon} {proj.name}
-            </div>
-            {ts.map(t=>(
-              <div key={t.id} className={`task-card${t.done?" done":""}`} onClick={()=>toggle(t.id)}>
-                <div className={`pdot${t.priority==="high"?" p-hi":t.priority==="med"?" p-md":" p-lo"}`}/>
-                <div className={`t-check${t.done?" on":""}`}>{t.done?"✓":""}</div>
-                <div style={{flex:1}}>
-                  <div style={{fontSize:13,fontWeight:500,marginBottom:4,textDecoration:t.done?"line-through":"none",color:t.done?"var(--muted)":"var(--text)"}}>{t.title}</div>
-                  <div style={{display:"flex",gap:8}}>
-                    <span style={{fontSize:10,fontFamily:"Space Mono,monospace",color:"var(--accent2)"}}>{t.app}</span>
-                    <span style={{fontSize:10,color:"var(--text2)"}}>→ {t.assignee}</span>
-                  </div>
+      {groups.map(group=>(
+        <div key={group.id} style={{marginBottom:20}}>
+          <div style={{fontFamily:"Bebas Neue,sans-serif",fontSize:18,letterSpacing:1.5,marginBottom:10,display:"flex",alignItems:"center",gap:8}}>
+            {group.icon} {group.name}
+          </div>
+          {group.items.map(t=>(
+            <div key={t.id} className={`task-card${t.done?" done":""}`}>
+              <div className={`pdot${t.priority==="high"?" p-hi":t.priority==="med"?" p-md":" p-lo"}`}/>
+              <div className={`t-check${t.done?" on":""}`} onClick={()=>toggle(t)} style={{cursor:"pointer"}}>{t.done?"✓":""}</div>
+              <div style={{flex:1,cursor:"pointer"}} onClick={()=>toggle(t)}>
+                <div style={{fontSize:13,fontWeight:500,marginBottom:4,textDecoration:t.done?"line-through":"none",color:t.done?"var(--muted)":"var(--text)"}}>{t.title}</div>
+                <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+                  <span style={{fontSize:10,fontFamily:"Space Mono,monospace",color:"var(--accent2)"}}>{t.project}</span>
+                  {t.assignee && <span style={{fontSize:10,color:"var(--text2)"}}>→ {t.assignee}</span>}
+                  {t.done && t.completed_by_name && <span style={{fontSize:10,color:"var(--green)"}}>✓ {t.completed_by_name}</span>}
                 </div>
               </div>
-            ))}
-          </div>
-        );
-      })}
+              {canDelete(t) && (
+                <button title="Delete mission" onClick={(e)=>{ e.stopPropagation(); removeMission(t); }} style={{background:"none",border:"none",color:"var(--text2)",fontSize:13,cursor:"pointer",padding:"4px 6px",flexShrink:0}}>🗑</button>
+              )}
+            </div>
+          ))}
+        </div>
+      ))}
 
-      {filtered.length===0 && (
+      {!loading && filtered.length===0 && (
         <div style={{textAlign:"center",padding:"36px 20px",background:"var(--surface)",border:"1px solid var(--border)",borderRadius:12,marginBottom:16}}>
           <div style={{fontSize:36,marginBottom:10}}>📋</div>
           <div style={{fontFamily:"Bebas Neue,sans-serif",fontSize:18,color:"var(--accent)",letterSpacing:1,marginBottom:6}}>
@@ -1339,6 +1413,13 @@ function Board() {
           <div style={{fontSize:13,color:"var(--text2)",lineHeight:1.5}}>
             {filter==="all" ? "Add a task to a project to start tracking your build missions." : "Switch filters or add a new task to get going."}
           </div>
+        </div>
+      )}
+
+      {loading && (
+        <div style={{textAlign:"center",padding:"36px 20px",color:"var(--text2)",fontSize:13}}>
+          <div style={{fontSize:24,marginBottom:10,animation:"pulse 1.5s infinite"}}>📋</div>
+          Loading missions...
         </div>
       )}
 
@@ -1854,7 +1935,7 @@ export default function App() {
 
         <div className="content">
           {tab==="feed"  && <Feed  onRoom={()=>setShowRoom(true)} profile={profile} me={me} onCreateRoom={()=>setShowCreateRoom(true)} onGoCrew={()=>setTab("crew")}/>}
-          {tab==="board" && <Board/>}
+          {tab==="board" && <Board me={me}/>}
           {tab==="rooms" && <Rooms onRoom={()=>setShowRoom(true)} me={me} onGoCrew={()=>setTab("crew")}/>}
           {tab==="crew"  && <Crew me={me} profile={profile} onMeChanged={()=>syncMe(profile.fid?profile:profile)}/>}
         </div>
