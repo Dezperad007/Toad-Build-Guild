@@ -6,6 +6,24 @@ import './globals.css'
 const _geist = Geist({ subsets: ["latin"] });
 const _geistMono = Geist_Mono({ subsets: ["latin"] });
 
+const APP_URL = 'https://v0-toad-build-guild.vercel.app'
+
+// Mini App embed payload. imageUrl MUST be a 3:2 image (embed.png is 1200x800).
+const miniappEmbed = JSON.stringify({
+  version: '1',
+  imageUrl: `${APP_URL}/embed.png`,
+  button: {
+    title: 'Open mini app',
+    action: {
+      type: 'launch_miniapp',
+      name: 'Toad-Build-Guild',
+      url: APP_URL,
+      splashImageUrl: `${APP_URL}/splash.jpg`,
+      splashBackgroundColor: '#0D1117',
+    },
+  },
+})
+
 export const metadata: Metadata = {
   title: 'Toad Build Guild',
   description: 'Grow, Raid & Rise in Stoke Fire - A collaborative app for bushid0 collabs',
@@ -39,10 +57,11 @@ export const metadata: Metadata = {
     apple: '/icon.jpg',
   },
   other: {
-    'fc:frame': 'vNext',
-    'fc:frame:image': 'https://v0-toad-build-guild.vercel.app/image.jpg',
-    'fc:frame:button:1': 'Open mini app',
-    'fc:frame:post_url': 'https://v0-toad-build-guild.vercel.app/api/webhook',
+    // Mini App embed (new format). This is what makes the home URL render
+    // as a launchable Mini App card when shared in Farcaster / Base.
+    // Both keys carry the same JSON for forward + backward compatibility.
+    'fc:miniapp': miniappEmbed,
+    'fc:frame': miniappEmbed,
   },
 }
 
