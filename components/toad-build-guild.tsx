@@ -510,7 +510,7 @@ function AddTaskModal({ projects, onClose, onCreate }) {
 }
 
 // ── VOICE ROOM ────────────────────────────────────────────────
-function VoiceRoom({ onClose, profile }) {
+function VoiceRoom({ onClose, profile, room }) {
   const [rtab,     setRtab]     = useState("video");
   const [mic,      setMic]      = useState(false);
   const [cam,      setCam]      = useState(false);
@@ -651,8 +651,8 @@ function VoiceRoom({ onClose, profile }) {
         <div className="m-handle"/>
         <div style={{padding:"0 16px 10px",flexShrink:0}}>
           <div className="live-dot">LIVE</div>
-          <div style={{fontFamily:"Bebas Neue,sans-serif",fontSize:20,letterSpacing:2,color:"var(--accent)"}}>TOAD BUILD GUILD</div>
-          <div style={{fontSize:12,color:"var(--text2)"}}>Sprint Planning — Bog Runner v0.4</div>
+          <div style={{fontFamily:"Bebas Neue,sans-serif",fontSize:20,letterSpacing:2,color:"var(--accent)"}}>{room?.name || "TOAD BUILD GUILD"}</div>
+          <div style={{fontSize:12,color:"var(--text2)"}}>{room?.topic || (room?.type==="voice" ? "Voice room" : "Video room")}</div>
         </div>
         <div className="rtabs">
           {[["video","📹 VIDEO"],["chat","💬 CHAT"]].map(([v,l])=>(
@@ -1264,6 +1264,7 @@ export default function App() {
   const [theme,    setTheme]    = useState("dark");
   const [profile,  setProfile]  = useState({name:"Builder",emoji:"🐸",rank:"SPAWN",photo:null,fid:null,username:null});
   const [showCreateRoom, setShowCreateRoom] = useState(false);
+  const [activeRoom, setActiveRoom] = useState(null);
   const [fcUser, setFcUser] = useState(null);
   const [mounted, setMounted] = useState(false);
 
@@ -1378,9 +1379,9 @@ export default function App() {
           ))}
         </div>
 
-        {showRoom&&<VoiceRoom onClose={()=>setShowRoom(false)} profile={profile}/>}
+        {showRoom&&<VoiceRoom onClose={()=>{setShowRoom(false);setActiveRoom(null);}} profile={profile} room={activeRoom}/>}
         {showSet&&<Settings profile={profile} theme={theme} onSave={saveProfile} onClose={()=>setShowSet(false)}/>}
-        {showCreateRoom&&<CreateRoomModal onClose={()=>setShowCreateRoom(false)} onCreate={()=>{setShowCreateRoom(false);setShowRoom(true);}}/>}
+        {showCreateRoom&&<CreateRoomModal onClose={()=>setShowCreateRoom(false)} onCreate={(r)=>{setActiveRoom(r);setShowCreateRoom(false);setShowRoom(true);}}/>}
       </div>
     </>
   );
