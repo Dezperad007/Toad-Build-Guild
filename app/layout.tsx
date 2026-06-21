@@ -62,6 +62,8 @@ export const metadata: Metadata = {
     // Both keys carry the same JSON for forward + backward compatibility.
     'fc:miniapp': miniappEmbed,
     'fc:frame': miniappEmbed,
+    // Base app association — identifies this Mini App to the Base app.
+    'base:app_id': '6a375c4a20c7e0e0fac58442',
   },
 }
 
