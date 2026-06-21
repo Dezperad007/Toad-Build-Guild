@@ -64,6 +64,8 @@ export const metadata: Metadata = {
     'fc:frame': miniappEmbed,
     // Base app association — identifies this Mini App to the Base app.
     'base:app_id': '6a375c4a20c7e0e0fac58442',
+    // Talent Rewards — domain ownership verification.
+    'talentapp:project_verification': '5dbe836c6ca5ee0d1eefe9b7116740fce767c8935165d7f43a9a2099247502c8962b52396c0142f8a4799eda1d0fe0542cc961e957ba52784ee78c7a447ac0a4',
   },
 }
 
