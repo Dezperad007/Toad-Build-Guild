@@ -2012,7 +2012,13 @@ export default function App() {
   const baseActive = baseMode === "on" ? true : baseMode === "off" ? false : (env === "base");
 
   // Sync identity to the members table and load my role/rank.
+  // Web guests (no Farcaster fid) are not members — skip the sync
+  // entirely and treat them as guests locally (avoids a 400 on load).
   const syncMe = async (p) => {
+    if (!p.fid) {
+      setMe({ fid: 0, role: "guest" });
+      return;
+    }
     try {
       const res = await fetch("/api/members", {
         method: "POST",
