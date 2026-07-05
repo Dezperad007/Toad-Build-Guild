@@ -8,10 +8,11 @@ const _geistMono = Geist_Mono({ subsets: ["latin"] });
 
 const APP_URL = 'https://v0-toad-build-guild.vercel.app'
 
-// Mini App embed payload. imageUrl MUST be a 3:2 image (embed.png is 1200x800).
+// Mini App embed payload. imageUrl MUST be a 3:2 image (embed-blue.png is
+// 1200x800). Versioned filename busts preview-tool caches of the old art.
 const miniappEmbed = JSON.stringify({
   version: '1',
-  imageUrl: `${APP_URL}/embed.png`,
+  imageUrl: `${APP_URL}/embed-blue.png`,
   button: {
     title: 'Open mini app',
     action: {
