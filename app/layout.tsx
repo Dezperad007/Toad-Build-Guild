@@ -14,7 +14,7 @@ const miniappEmbed = JSON.stringify({
   version: '1',
   imageUrl: `${APP_URL}/embed-blue.png`,
   button: {
-    title: 'Open mini app',
+    title: 'Start Building... ribbit.',
     action: {
       type: 'launch_miniapp',
       name: 'Toad-Build-Guild',
