@@ -89,6 +89,7 @@ body{background:var(--bg);color:var(--text);font-family:'DM Sans',sans-serif;ove
 .tag-idea{border-color:${t.accent3}55;color:var(--accent3);background:${t.accent3}0d}
 .tag-game{border-color:${t.danger}55;color:var(--danger);background:${t.danger}0d}
 .tag-bug{border-color:${t.danger}88;color:var(--danger)}
+.tag-chat{border-color:${t.accent}55;color:var(--accent);background:${t.accent}0d}
 .btn-p{background:var(--accent);color:#fff;border:none;border-radius:8px;padding:8px 18px;font-family:'Space Mono',monospace;font-size:11px;font-weight:700;letter-spacing:1px;cursor:pointer;width:100%;transition:all .15s}
 .btn-p:hover{opacity:.88;transform:translateY(-1px)}
 .btn-g{background:none;border:1px solid var(--border);border-radius:6px;padding:5px 10px;color:var(--text2);font-size:12px;cursor:pointer;transition:all .15s;font-family:'DM Sans',sans-serif}
@@ -1164,7 +1165,7 @@ function Feed({ onRoom, profile, me, onCreateRoom, onGoCrew }) {
         </div>
         <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",borderTop:"1px solid var(--border)",paddingTop:10}}>
           <div style={{display:"flex",gap:6}}>
-            {[["build","BUILD"],["idea","IDEA"],["game","GAME"],["bug","BUG"]].map(([t,l])=>(
+            {[["chat","CHAT"],["build","BUILD"],["idea","IDEA"],["game","GAME"],["bug","BUG"]].map(([t,l])=>(
               <button key={t} className="btn-g" style={ptag===t?{borderColor:"var(--accent)",color:"var(--accent)"}:{}} onClick={()=>setPtag(t)}>{l}</button>
             ))}
           </div>
@@ -1182,7 +1183,7 @@ function Feed({ onRoom, profile, me, onCreateRoom, onGoCrew }) {
       </div>
 
       <div className="ftabs">
-        {[["all","ALL"],["build","BUILDS"],["idea","IDEAS"],["game","GAMES"],["bug","BUGS"]].map(([v,l])=>(
+        {[["all","ALL"],["chat","CHAT"],["build","BUILDS"],["idea","IDEAS"],["game","GAMES"],["bug","BUGS"]].map(([v,l])=>(
           <button key={v} className={`ftab${filter===v?" active":""}`} onClick={()=>setFilter(v)}>{l}</button>
         ))}
       </div>
@@ -2012,7 +2013,13 @@ export default function App() {
   const baseActive = baseMode === "on" ? true : baseMode === "off" ? false : (env === "base");
 
   // Sync identity to the members table and load my role/rank.
+  // Web guests (no Farcaster fid) are not members — skip the sync
+  // entirely and treat them as guests locally (avoids a 400 on load).
   const syncMe = async (p) => {
+    if (!p.fid) {
+      setMe({ fid: 0, role: "guest" });
+      return;
+    }
     try {
       const res = await fetch("/api/members", {
         method: "POST",
