@@ -1165,7 +1165,7 @@ function Feed({ onRoom, profile, me, onCreateRoom, onGoCrew }) {
         </div>
         <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",borderTop:"1px solid var(--border)",paddingTop:10}}>
           <div style={{display:"flex",gap:6}}>
-            {[["build","BUILD"],["idea","IDEA"],["game","GAME"],["bug","BUG"],["chat","CHAT"]].map(([t,l])=>(
+            {[["chat","CHAT"],["build","BUILD"],["idea","IDEA"],["game","GAME"],["bug","BUG"]].map(([t,l])=>(
               <button key={t} className="btn-g" style={ptag===t?{borderColor:"var(--accent)",color:"var(--accent)"}:{}} onClick={()=>setPtag(t)}>{l}</button>
             ))}
           </div>
@@ -1183,7 +1183,7 @@ function Feed({ onRoom, profile, me, onCreateRoom, onGoCrew }) {
       </div>
 
       <div className="ftabs">
-        {[["all","ALL"],["build","BUILDS"],["idea","IDEAS"],["game","GAMES"],["bug","BUGS"],["chat","CHAT"]].map(([v,l])=>(
+        {[["all","ALL"],["chat","CHAT"],["build","BUILDS"],["idea","IDEAS"],["game","GAMES"],["bug","BUGS"]].map(([v,l])=>(
           <button key={v} className={`ftab${filter===v?" active":""}`} onClick={()=>setFilter(v)}>{l}</button>
         ))}
       </div>
