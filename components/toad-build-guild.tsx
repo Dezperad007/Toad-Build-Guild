@@ -1061,7 +1061,7 @@ function Feed({ onRoom, profile, me, onCreateRoom, onGoCrew }) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          fid: profile.fid || 0,
+          fid: Number(profile.fid) || Number(me?.fid) || 0,
           username: profile.username || profile.name,
           display_name: profile.name,
           pfp_url: profile.photo,
@@ -1723,6 +1723,7 @@ function Crew({ me, profile, onMeChanged }) {
   const [showApply, setShowApply] = useState(false);
   const [pitch, setPitch] = useState("");
   const [applying, setApplying] = useState(false);
+  const [applyError, setApplyError] = useState("");
   const [busy, setBusy] = useState(false);
   const [showInvite, setShowInvite] = useState(false);
 
@@ -1766,22 +1767,42 @@ function Crew({ me, profile, onMeChanged }) {
 
   const submitApply = async () => {
     if (applying) return;
+    setApplyError("");
+    // Resolve identity from every source we have; the server requires a fid.
+    const fid = Number(me?.fid) || Number(profile.fid) || 0;
+    if (!fid) {
+      setApplyError("Couldn't verify your identity. Open this app inside Farcaster or the Base app to apply.");
+      return;
+    }
     setApplying(true);
     try {
       const res = await fetch("/api/applications", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          fid: profile.fid || 0,
+          fid,
           username: profile.username || profile.name,
           display_name: profile.name,
           pfp_url: profile.photo,
           pitch: pitch.trim(),
         }),
       });
-      if (res.ok) { setShowApply(false); setPitch(""); await load(); }
+      if (res.ok) {
+        setShowApply(false); setPitch(""); await load();
+      } else {
+        // Surface the reason instead of failing silently.
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 409 && data.error === "already a member") {
+          setApplyError("You're already a trusted member — no application needed.");
+        } else if (res.status === 409) {
+          setApplyError("Your application is already pending council review.");
+        } else {
+          setApplyError(data.error || "Something went wrong. Please try again.");
+        }
+      }
     } catch (e) {
       console.log("[v0] Error applying:", e);
+      setApplyError("Network error. Check your connection and try again.");
     } finally {
       setApplying(false);
     }
@@ -1866,7 +1887,7 @@ function Crew({ me, profile, onMeChanged }) {
             <div style={{fontSize:28,marginBottom:8}}>🐸</div>
             <div style={{fontFamily:"Bebas Neue,sans-serif",fontSize:18,color:"var(--accent)",letterSpacing:1}}>BECOME A TRUSTED TOAD</div>
             <div style={{fontSize:12,color:"var(--text2)",lineHeight:1.5,margin:"6px 0 12px"}}>Get vetted by 3 council toads (or the Architect) to post links and enter voice/video rooms.</div>
-            <button className="btn-p" onClick={()=>setShowApply(true)}>APPLY TO JOIN</button>
+            <button className="btn-p" onClick={()=>{setApplyError("");setShowApply(true);}}>APPLY TO JOIN</button>
           </div>
         )
       )}
@@ -1926,6 +1947,11 @@ function Crew({ me, profile, onMeChanged }) {
             </div>
             <div style={{padding:16}}>
               <textarea value={pitch} onChange={e=>setPitch(e.target.value)} placeholder="What do you build? How will you help the guild?" maxLength={280} style={{width:"100%",minHeight:100,background:"var(--surface2)",border:"1px solid var(--border)",borderRadius:8,padding:"10px 12px",color:"var(--text)",fontSize:13,fontFamily:"DM Sans,sans-serif",resize:"none",outline:"none"}}/>
+              {applyError && (
+                <div style={{marginTop:10,padding:"9px 12px",borderRadius:8,border:"1px solid var(--danger)",background:"color-mix(in srgb, var(--danger) 10%, transparent)",color:"var(--danger)",fontSize:12,lineHeight:1.5}}>
+                  {applyError}
+                </div>
+              )}
               <button className="btn-p" style={{marginTop:12,opacity:applying?0.6:1}} disabled={applying} onClick={submitApply}>{applying?"SUBMITTING...":"SUBMIT APPLICATION"}</button>
             </div>
             <div style={{height:16}}/>
@@ -2053,7 +2079,9 @@ export default function App() {
       const savedTheme = localStorage.getItem("toad_theme");
       if (savedTheme && THEMES[savedTheme]) setTheme(savedTheme);
       const savedProfile = localStorage.getItem("toad_profile");
-      if (savedProfile) setProfile(JSON.parse(savedProfile));
+      // Merge (not replace) so stored cosmetic fields never clobber
+      // fid/username hydrated from the Mini App host context.
+      if (savedProfile) setProfile(prev => ({ ...prev, ...JSON.parse(savedProfile) }));
       const savedBaseMode = localStorage.getItem("toad_base_mode");
       if (savedBaseMode) setBaseMode(savedBaseMode);
     } catch {}
@@ -2118,9 +2146,11 @@ export default function App() {
   }, [mounted]);
 
   const saveProfile = ({ name, emoji, rank, photo, theme: thm }) => {
-    const p={name,emoji,rank,photo};
-    setProfile(p); setTheme(thm);
-    try{ localStorage.setItem("toad_profile",JSON.stringify(p)); localStorage.setItem("toad_theme",thm); }catch{}
+    // MERGE cosmetic edits into the existing profile. Never replace the
+    // whole object — that wiped fid/username and silently broke every
+    // identity-dependent action (apply, post, delete) until reload.
+    setProfile(prev => ({ ...prev, name, emoji, rank, photo })); setTheme(thm);
+    try{ localStorage.setItem("toad_profile",JSON.stringify({name,emoji,rank,photo})); localStorage.setItem("toad_theme",thm); }catch{}
   };
 
   return (
