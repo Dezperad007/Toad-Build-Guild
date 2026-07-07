@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { sdk } from "@farcaster/miniapp-sdk";
+import WalletConnect, { loadWalletSession, clearWalletSession } from "./wallet-connect";
 
 const THEMES = {
   dark:  { label:"Dark",    icon:"🌑", bg:"#080c10", surface:"#0f1418", surface2:"#141c22", border:"#1e2e3a", accent:"#5ab4ff", accent2:"#3ae0ff", accent3:"#a0d8ff", muted:"#3a4e5a", text:"#c0d8e8", text2:"#78909a", danger:"#ff4a3a", gold:"#ffd700", purple:"#a855f7", green:"#3aff8a" },
@@ -1771,7 +1772,7 @@ function Crew({ me, profile, onMeChanged }) {
     // Resolve identity from every source we have; the server requires a fid.
     const fid = Number(me?.fid) || Number(profile.fid) || 0;
     if (!fid) {
-      setApplyError("Couldn't verify your identity. Open this app inside Farcaster or the Base app to apply.");
+      setApplyError("Couldn't verify your identity. Connect your wallet (top right) or open this app in Farcaster / the Base app to apply.");
       return;
     }
     setApplying(true);
@@ -2037,6 +2038,27 @@ export default function App() {
   const isMiniApp = env !== "web";
   // Effective Base mode after applying the manual override.
   const baseActive = baseMode === "on" ? true : baseMode === "off" ? false : (env === "base");
+  // Wallet session (Sign-In with Ethereum) for web visitors.
+  const [walletUser, setWalletUser] = useState(null);
+
+  // Adopt a verified wallet identity: same shape as the Farcaster path.
+  const onWalletLogin = async (identity) => {
+    setWalletUser(identity);
+    const next = {
+      name: identity.name,
+      fid: identity.fid,
+      username: identity.username,
+    };
+    setProfile(p => ({ ...p, ...next }));
+    await syncMe({ ...next, photo: null });
+  };
+
+  const onWalletLogout = () => {
+    setWalletUser(null);
+    clearWalletSession();
+    setProfile(p => ({ ...p, fid: null, username: null }));
+    setMe({ fid: 0, role: "guest", rank: "SPAWN", points: 0 });
+  };
 
   // Sync identity to the members table and load my role/rank.
   // Web guests (no Farcaster fid) are not members — skip the sync
@@ -2103,6 +2125,14 @@ export default function App() {
       if (!inMiniApp) {
         // Plain web browser: fully functional, no SDK host to signal.
         setEnv("web");
+        // Restore a prior wallet sign-in so web users stay logged in.
+        const session = loadWalletSession();
+        if (session) {
+          setWalletUser(session);
+          const next = { name: session.name, fid: session.fid, username: session.username };
+          setProfile(p => ({ ...p, ...next }));
+          await syncMe({ ...next, photo: null });
+        }
         return;
       }
 
@@ -2174,6 +2204,10 @@ export default function App() {
             TOAD BUILD GUILD
           </div>
           <div style={{display:"flex",alignItems:"center",gap:8}}>
+            {/* Wallet sign-in for web visitors; hosts provide identity in-app. */}
+            {mounted && env === "web" && (
+              <WalletConnect connected={walletUser} onLogin={onWalletLogin} onLogout={onWalletLogout}/>
+            )}
             <span className={`env-chip ${baseActive?"env-base":`env-${env}`}`} title={`Host: ${ENV_LABEL[env]}${baseActive?" · Base mode on":""}`}>
               {baseActive ? "BASE" : ENV_LABEL[env]}
             </span>
