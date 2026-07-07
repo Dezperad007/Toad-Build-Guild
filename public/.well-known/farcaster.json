@@ -4,6 +4,31 @@
     "payload": "eyJkb21haW4iOiJ2MC10b2FkLWJ1aWxkLWd1aWxkLnZlcmNlbC5hcHAifQ",
     "signature": "/WwrOebeyD79l+qlG4jXcG7owHCyH2vDk+442RtzHy5WWN1GJAC9WF5crM8MUudoQgkCYKY+kmz9ZxvHhEgBCxw="
   },
+  "miniapp": {
+    "version": "1",
+    "name": "Toad-Build-Guild",
+    "iconUrl": "https://v0-toad-build-guild.vercel.app/icon.png",
+    "homeUrl": "https://v0-toad-build-guild.vercel.app",
+    "imageUrl": "https://v0-toad-build-guild.vercel.app/embed-blue.png",
+    "buttonTitle": "Start Building... ribbit.",
+    "splashImageUrl": "https://v0-toad-build-guild.vercel.app/splash.jpg",
+    "splashBackgroundColor": "#0D1117",
+    "webhookUrl": "https://v0-toad-build-guild.vercel.app/api/webhook",
+    "subtitle": "A guild for based builders",
+    "description": "A social guild for onchain builders. Share what you ship, climb the ranks, and join voice and video rooms with a vetted crew of toads.",
+    "screenshotUrls": [
+      "https://v0-toad-build-guild.vercel.app/screenshot-feed.png",
+      "https://v0-toad-build-guild.vercel.app/screenshot-crew.png"
+    ],
+    "primaryCategory": "social",
+    "tags": ["builders", "social", "collab", "onchain", "community"],
+    "heroImageUrl": "https://v0-toad-build-guild.vercel.app/hero.png",
+    "tagline": "Ship together, get vetted",
+    "ogTitle": "Toad Build Guild",
+    "ogDescription": "Join the guild of onchain builders. Ship, get vetted, and collaborate in live rooms.",
+    "ogImageUrl": "https://v0-toad-build-guild.vercel.app/og.png",
+    "castShareUrl": "https://v0-toad-build-guild.vercel.app"
+  },
   "frame": {
     "version": "1",
     "name": "Toad-Build-Guild",
