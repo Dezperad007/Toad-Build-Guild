@@ -6,7 +6,7 @@ import './globals.css'
 const _geist = Geist({ subsets: ["latin"] });
 const _geistMono = Geist_Mono({ subsets: ["latin"] });
 
-const APP_URL = 'https://toadbuildguild.xyz'
+const APP_URL = 'https://toad-build-guild.xyz'
 
 // Mini App embed payload. imageUrl MUST be a 3:2 image (embed-blue.png is
 // 1200x800). Versioned filename busts preview-tool caches of the old art.
@@ -34,11 +34,11 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'Toad Build Guild - A guild for builders',
     description: 'A social guild for onchain builders. Share what you ship, climb the ranks, and join voice and video rooms with a vetted crew of toads.',
-    url: 'https://toadbuildguild.xyz',
+    url: 'https://toad-build-guild.xyz',
     siteName: 'Toad Build Guild',
     images: [
       {
-        url: 'https://toadbuildguild.xyz/image.jpg',
+        url: 'https://toad-build-guild.xyz/image.jpg',
         width: 1200,
         height: 630,
         alt: 'Toad Build Guild Preview',
@@ -51,7 +51,7 @@ export const metadata: Metadata = {
     card: 'summary_large_image',
     title: 'Toad Build Guild',
     description: 'A social guild for onchain builders. Ship together, get vetted.',
-    images: ['https://toadbuildguild.xyz/image.jpg'],
+    images: ['https://toad-build-guild.xyz/image.jpg'],
   },
   icons: {
     icon: '/icon.jpg',
