@@ -43,13 +43,18 @@ export default function WalletConnect({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
+  // Mobile browsers have no injected provider — offer wallet-app deep links.
+  const [pickerOpen, setPickerOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 
-  // Close the menu on outside taps.
+  // Close menus on outside taps.
   useEffect(() => {
-    if (!menuOpen) return;
+    if (!menuOpen && !pickerOpen) return;
     const close = (e: MouseEvent | TouchEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setMenuOpen(false);
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+        setPickerOpen(false);
+      }
     };
     document.addEventListener("mousedown", close);
     document.addEventListener("touchstart", close);
@@ -57,13 +62,21 @@ export default function WalletConnect({
       document.removeEventListener("mousedown", close);
       document.removeEventListener("touchstart", close);
     };
-  }, [menuOpen]);
+  }, [menuOpen, pickerOpen]);
 
   const connect = async () => {
     setError("");
+    setPickerOpen(false);
     const eth = (window as any).ethereum;
     if (!eth) {
-      setError("No wallet found. Install MetaMask or Coinbase Wallet, or open in the Base app.");
+      const isMobile = /android|iphone|ipad|ipod/i.test(navigator.userAgent);
+      if (isMobile) {
+        // No injected provider in a plain mobile browser. Deep-link into a
+        // wallet app's dapp browser, where window.ethereum exists.
+        setPickerOpen(true);
+      } else {
+        setError("No wallet found. Install the MetaMask or Coinbase Wallet browser extension, then reload.");
+      }
       return;
     }
     setBusy(true);
@@ -179,6 +192,42 @@ export default function WalletConnect({
           onClick={() => setError("")}
         >
           {error}
+        </div>
+      )}
+      {pickerOpen && (
+        <div
+          style={{
+            position: "absolute", top: "calc(100% + 6px)", right: 0, zIndex: 60, width: 230,
+            background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 10,
+            boxShadow: "0 8px 24px rgba(0,0,0,.45)", overflow: "hidden",
+          }}
+        >
+          <div style={{ padding: "10px 12px", borderBottom: "1px solid var(--border)", fontSize: 11, color: "var(--text2)", lineHeight: 1.45 }}>
+            Open this site inside your wallet app to connect:
+          </div>
+          {[
+            ["MetaMask", `https://metamask.app.link/dapp/${typeof window !== "undefined" ? window.location.host + window.location.pathname : ""}`],
+            ["Coinbase Wallet", `https://go.cb-w.com/dapp?cb_url=${typeof window !== "undefined" ? encodeURIComponent(window.location.href) : ""}`],
+            ["Trust Wallet", `https://link.trustwallet.com/open_url?coin_id=60&url=${typeof window !== "undefined" ? encodeURIComponent(window.location.href) : ""}`],
+          ].map(([name, href]) => (
+            <a
+              key={name}
+              href={href}
+              rel="noopener noreferrer"
+              style={{
+                display: "block", padding: "11px 12px", borderBottom: "1px solid var(--border)",
+                color: "var(--text)", fontSize: 12, fontWeight: 600, textDecoration: "none",
+              }}
+            >
+              {name} →
+            </a>
+          ))}
+          <button
+            onClick={() => setPickerOpen(false)}
+            style={{ display: "block", width: "100%", padding: "10px 12px", background: "none", border: "none", color: "var(--text2)", fontSize: 11, textAlign: "left", cursor: "pointer" }}
+          >
+            Cancel
+          </button>
         </div>
       )}
     </div>

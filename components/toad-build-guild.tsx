@@ -20,6 +20,35 @@ const EMOJI_REACTIONS = ["🐸","🔥","👀","💯","🎨","⚡","🛠️","❤
 const TRUSTED_ROLES = ["architect", "council", "member"];
 const isTrusted = (role) => TRUSTED_ROLES.includes(role);
 const isArchitect = (role) => role === "architect";
+
+// Render text with URLs as tappable links. Only trusted members can post
+// links (gated at compose time), so anything that got through is legit.
+const LINK_RE = /(https?:\/\/[^\s<>"]+|www\.[^\s<>"]+)/g;
+function Linkify({ text }) {
+  if (!text) return null;
+  // Note: split (unlike .test) is stateless with a /g regex — no lastIndex bugs.
+  const parts = text.split(LINK_RE);
+  if (parts.length === 1) return text;
+  return parts.map((part, i) => {
+    if (!part) return null;
+    if (/^(https?:\/\/|www\.)/.test(part)) {
+      const href = part.startsWith("www.") ? `https://${part}` : part;
+      return (
+        <a
+          key={i}
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={(e) => e.stopPropagation()}
+          style={{ color: "var(--accent)", textDecoration: "underline", textUnderlineOffset: 2, wordBreak: "break-all" }}
+        >
+          {part}
+        </a>
+      );
+    }
+    return <span key={i}>{part}</span>;
+  });
+}
 const canVet = (role) => role === "architect" || role === "council"; // can approve applicants
 // Detect a URL/link anywhere in text
 const containsLink = (text) => /(https?:\/\/|www\.|[a-z0-9-]+\.(com|org|net|io|xyz|app|dev|co|gg|eth|sol|me|ai|fun|link))/i.test(text || "");
@@ -919,7 +948,7 @@ function CommentsModal({ post, profile, me, onClose, onCommentAdded, getRelative
             <span style={{ fontSize: 12, fontWeight: 600 }}>{post.display_name || post.username}</span>
             <span className={`rank-chip r-${(post.rank || "spawn").toLowerCase()}`} style={{ fontSize: 9 }}>{post.rank || "SPAWN"}</span>
           </div>
-          <div style={{ fontSize: 13, color: "var(--text2)", lineHeight: 1.4 }}>{post.body.length > 100 ? post.body.slice(0, 100) + "..." : post.body}</div>
+          <div style={{ fontSize: 13, color: "var(--text2)", lineHeight: 1.4 }}><Linkify text={post.body.length > 100 ? post.body.slice(0, 100) + "..." : post.body}/></div>
         </div>
 
         {/* Comments list */}
@@ -946,7 +975,7 @@ function CommentsModal({ post, profile, me, onClose, onCommentAdded, getRelative
                       <button title="Delete" onClick={() => setConfirmComment(c)} style={{ marginLeft: "auto", background: "none", border: "none", color: "var(--text2)", fontSize: 12, cursor: "pointer", padding: 0 }}>🗑</button>
                     )}
                   </div>
-                  <div style={{ fontSize: 13, color: "var(--text)", lineHeight: 1.4 }}>{c.body}</div>
+                  <div style={{ fontSize: 13, color: "var(--text)", lineHeight: 1.4 }}><Linkify text={c.body}/></div>
                 </div>
               </div>
             ))
@@ -1218,7 +1247,7 @@ function Feed({ onRoom, profile, me, onCreateRoom, onGoCrew }) {
                 </div>
               </div>
             </div>
-            <div style={{fontSize:14,lineHeight:1.55,color:"var(--text)",marginBottom:12}}>{post.body}</div>
+            <div style={{fontSize:14,lineHeight:1.55,color:"var(--text)",marginBottom:12}}><Linkify text={post.body}/></div>
             {post.has_image&&<div style={{borderRadius:8,border:"1px solid var(--border)",marginBottom:12,overflow:"hidden"}}><CanvasImg draw={post.image_type==="terminal"?drawTerminal:drawPixels}/></div>}
             <div style={{display:"flex",gap:4}}>
               <button style={{display:"flex",alignItems:"center",gap:4,background:"none",border:"1px solid transparent",borderRadius:6,padding:"5px 9px",color:likedPosts.has(post.id)?"var(--accent)":"var(--text2)",fontSize:12,cursor:"pointer"}} onClick={()=>handleLike(post.id)}>{likedPosts.has(post.id)?"🐸":"🤍"} {post.likes}</button>
@@ -1365,9 +1394,18 @@ function Board({ me }) {
     }
   };
 
+  // Whether the current toad may interact with a mission's checkbox.
+  // Checking off = trusted toads; reopening = the creator (or Architect).
+  const canCheck = (m) => !m.done
+    ? isTrusted(me?.role)
+    : (Number(m.creator_fid) === Number(me?.fid) || isArchitect(me?.role));
+
   // Toggle completion. Completing auto-announces to the feed via the Overseer.
+  // Optimistic, but reverts if the server rejects (permissions enforced there too).
   const toggle = async (mission) => {
+    if (!canCheck(mission)) return;
     const next = !mission.done;
+    const snapshot = missions;
     setMissions(ms=>ms.map(x=>x.id===mission.id?{...x, done: next, completed_by_name: next?myName:null}:x));
     try {
       const res = await fetch(`/api/missions/${mission.id}`, {
@@ -1375,9 +1413,15 @@ function Board({ me }) {
         headers:{"Content-Type":"application/json"},
         body: JSON.stringify({ actorFid: me?.fid ?? null, actorName: myName, done: next }),
       });
-      if (res.ok) { const updated = await res.json(); setMissions(ms=>ms.map(x=>x.id===mission.id?updated:x)); }
+      if (res.ok) {
+        const updated = await res.json();
+        setMissions(ms=>ms.map(x=>x.id===mission.id?updated:x));
+      } else {
+        setMissions(snapshot); // rejected — restore truth
+      }
     } catch (e) {
       console.log("[v0] Error toggling mission:", e);
+      setMissions(snapshot);
     }
   };
 
@@ -1449,8 +1493,13 @@ function Board({ me }) {
           {group.items.map(t=>(
             <div key={t.id} className={`task-card${t.done?" done":""}`}>
               <div className={`pdot${t.priority==="high"?" p-hi":t.priority==="med"?" p-md":" p-lo"}`}/>
-              <div className={`t-check${t.done?" on":""}`} onClick={()=>toggle(t)} style={{cursor:"pointer"}}>{t.done?"✓":""}</div>
-              <div style={{flex:1,cursor:"pointer"}} onClick={()=>toggle(t)}>
+              <div
+                className={`t-check${t.done?" on":""}`}
+                onClick={()=>toggle(t)}
+                title={canCheck(t) ? (t.done?"Reopen (creator only)":"Mark complete") : (t.done?"Only the builder who posted this can reopen it":"Only trusted toads can check off missions")}
+                style={{cursor:canCheck(t)?"pointer":"not-allowed",opacity:canCheck(t)?1:0.45}}
+              >{t.done?"✓":""}</div>
+              <div style={{flex:1,cursor:canCheck(t)?"pointer":"default"}} onClick={()=>toggle(t)}>
                 <div style={{fontSize:13,fontWeight:500,marginBottom:4,textDecoration:t.done?"line-through":"none",color:t.done?"var(--muted)":"var(--text)"}}>{t.title}</div>
                 <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
                   <span style={{fontSize:10,fontFamily:"Space Mono,monospace",color:"var(--accent2)"}}>{t.project}</span>

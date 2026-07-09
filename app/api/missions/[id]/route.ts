@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { getRole } from "@/lib/membership";
+import { getRole, isTrusted } from "@/lib/membership";
 import { NextResponse } from "next/server";
 
 // The Toad Overseer is the guild's automated herald. It posts completion
@@ -35,6 +35,26 @@ export async function PATCH(
       .maybeSingle();
     if (!mission) {
       return NextResponse.json({ error: "mission not found" }, { status: 404 });
+    }
+
+    // Permission rules:
+    // - Checking a mission off (done=true) is for trusted toads only
+    //   (member / council / architect). Guests cannot mark work complete.
+    // - Reopening (done=false) is reserved for the mission's creator (the
+    //   builder who posted it) or the Architect — they close out the board.
+    const role = await getRole(actorFid);
+    const isCreator = Number(mission.creator_fid) === Number(actorFid);
+    if (done && !isTrusted(role)) {
+      return NextResponse.json(
+        { error: "Only trusted toads can check off missions" },
+        { status: 403 }
+      );
+    }
+    if (!done && !isCreator && role !== "architect") {
+      return NextResponse.json(
+        { error: "Only the mission's creator can reopen it" },
+        { status: 403 }
+      );
     }
 
     const update: Record<string, unknown> = { done };
