@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import useSWRImmutable from "swr/immutable";
 import { sdk } from "@farcaster/miniapp-sdk";
 import WalletConnect, { loadWalletSession, clearWalletSession } from "./wallet-connect";
 
@@ -48,6 +49,75 @@ function Linkify({ text }) {
     }
     return <span key={i}>{part}</span>;
   });
+}
+
+// First URL in a text body, if any — used to render an embed card.
+const firstUrl = (text) => {
+  const m = (text || "").match(/(https?:\/\/[^\s<>"]+|www\.[^\s<>"]+)/);
+  return m ? (m[0].startsWith("www.") ? `https://${m[0]}` : m[0]) : null;
+};
+
+const previewFetcher = (url) => fetch(url).then((r) => r.json());
+
+// Rich OG embed card for links shared by trusted builders. Tapping it
+// opens the site (via the host SDK inside mini apps, new tab on web).
+function LinkEmbed({ url }) {
+  const { data } = useSWRImmutable(
+    url ? `/api/link-preview?url=${encodeURIComponent(url)}` : null,
+    previewFetcher
+  );
+  if (!data || (!data.title && !data.image)) return null;
+
+  const open = async (e) => {
+    e.stopPropagation();
+    e.preventDefault();
+    try {
+      if (await sdk.isInMiniApp()) { await sdk.actions.openUrl(url); return; }
+    } catch {}
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
+
+  let host = "";
+  try { host = new URL(url).hostname.replace(/^www\./, ""); } catch {}
+
+  return (
+    <div
+      onClick={open}
+      role="link"
+      tabIndex={0}
+      onKeyDown={(e) => { if (e.key === "Enter") open(e); }}
+      style={{
+        marginTop: 10, border: "1px solid var(--border)", borderRadius: 10,
+        overflow: "hidden", cursor: "pointer", background: "var(--surface2)",
+      }}
+    >
+      {data.image && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={data.image || "/placeholder.svg"}
+          alt={data.title || host}
+          loading="lazy"
+          style={{ width: "100%", maxHeight: 180, objectFit: "cover", display: "block" }}
+          onError={(e) => { e.currentTarget.style.display = "none"; }}
+        />
+      )}
+      <div style={{ padding: "9px 12px" }}>
+        {data.title && (
+          <div style={{ fontSize: 13, fontWeight: 700, color: "var(--text)", lineHeight: 1.35, overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>
+            {data.title}
+          </div>
+        )}
+        {data.description && (
+          <div style={{ fontSize: 12, color: "var(--text2)", marginTop: 3, lineHeight: 1.4, overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>
+            {data.description}
+          </div>
+        )}
+        <div style={{ fontSize: 11, color: "var(--text3, var(--text2))", marginTop: 5, textTransform: "lowercase" }}>
+          {host}
+        </div>
+      </div>
+    </div>
+  );
 }
 const canVet = (role) => role === "architect" || role === "council"; // can approve applicants
 // Detect a URL/link anywhere in text
@@ -949,6 +1019,7 @@ function CommentsModal({ post, profile, me, onClose, onCommentAdded, getRelative
             <span className={`rank-chip r-${(post.rank || "spawn").toLowerCase()}`} style={{ fontSize: 9 }}>{post.rank || "SPAWN"}</span>
           </div>
           <div style={{ fontSize: 13, color: "var(--text2)", lineHeight: 1.4 }}><Linkify text={post.body.length > 100 ? post.body.slice(0, 100) + "..." : post.body}/></div>
+          {firstUrl(post.body) && <LinkEmbed url={firstUrl(post.body)}/>}
         </div>
 
         {/* Comments list */}
@@ -1247,7 +1318,8 @@ function Feed({ onRoom, profile, me, onCreateRoom, onGoCrew }) {
                 </div>
               </div>
             </div>
-            <div style={{fontSize:14,lineHeight:1.55,color:"var(--text)",marginBottom:12}}><Linkify text={post.body}/></div>
+            <div style={{fontSize:14,lineHeight:1.55,color:"var(--text)",marginBottom:12}}><Linkify text={post.body}/>
+            {firstUrl(post.body) && <LinkEmbed url={firstUrl(post.body)}/>}</div>
             {post.has_image&&<div style={{borderRadius:8,border:"1px solid var(--border)",marginBottom:12,overflow:"hidden"}}><CanvasImg draw={post.image_type==="terminal"?drawTerminal:drawPixels}/></div>}
             <div style={{display:"flex",gap:4}}>
               <button style={{display:"flex",alignItems:"center",gap:4,background:"none",border:"1px solid transparent",borderRadius:6,padding:"5px 9px",color:likedPosts.has(post.id)?"var(--accent)":"var(--text2)",fontSize:12,cursor:"pointer"}} onClick={()=>handleLike(post.id)}>{likedPosts.has(post.id)?"🐸":"🤍"} {post.likes}</button>
@@ -1581,7 +1653,11 @@ function ConfirmDialog({ title = "Delete this?", message, confirmLabel = "DELETE
 // We smart-route per platform: Farcaster casts an @mention, X opens a
 // tweet intent that @mentions them, and ENS/Base names get a copyable
 // invite (you can't DM an arbitrary onchain name).
-const APP_LINK = "https://toad-build-guild.xyz";
+// Universal mini app link: opens the guild INSIDE Base app / Farcaster on
+// mobile (raw domain links just open a plain browser tab). The domain URL
+// is kept for the cast embed, which renders the launchable miniapp card.
+const APP_LINK = "https://farcaster.xyz/miniapps/_IThOuKR0CzL/toad-build-guild";
+const APP_EMBED = "https://toad-build-guild.xyz";
 
 // Detect the platform from the handle the user typed.
 function detectPlatform(raw) {
@@ -1624,10 +1700,10 @@ function InviteModal({ me, onClose }) {
     if (platform === "farcaster") {
       const text = messageFor(`@${clean}`);
       try {
-        if (sdk?.actions?.composeCast) { await sdk.actions.composeCast({ text, embeds: [APP_LINK] }); onClose(); return; }
+        if (sdk?.actions?.composeCast) { await sdk.actions.composeCast({ text, embeds: [APP_EMBED] }); onClose(); return; }
       } catch (e) { console.log("[v0] composeCast failed:", e); }
       // Fallback: open Warpcast compose intent in a browser/host.
-      const url = `https://warpcast.com/~/compose?text=${encodeURIComponent(text)}&embeds[]=${encodeURIComponent(APP_LINK)}`;
+      const url = `https://warpcast.com/~/compose?text=${encodeURIComponent(text)}&embeds[]=${encodeURIComponent(APP_EMBED)}`;
       try { if (sdk?.actions?.openUrl) { await sdk.actions.openUrl(url); onClose(); return; } } catch {}
       window.open(url, "_blank");
       onClose();

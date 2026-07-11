@@ -3,8 +3,52 @@
 // Wallet sign-in for web visitors (outside Farcaster / Base app).
 // Connect an injected wallet (MetaMask, Coinbase Wallet, Rabby, ...),
 // sign a verification message, and adopt the returned guild identity.
+//
+// NOTE (April 2026): the Base app no longer supports the Farcaster Mini
+// App SDK — it loads sites as standard web apps in its in-app browser
+// and injects a plain EIP-1193 provider. So this component must handle:
+//   1. Farcaster hosts        → sdk.wallet.getEthereumProvider()
+//   2. Base app / dapp browsers → injected window.ethereum (or variants)
+//   3. Desktop extensions       → window.ethereum
+//   4. Plain mobile browsers    → deep-link picker into wallet apps
 
 import { useEffect, useRef, useState } from "react";
+import { sdk } from "@farcaster/miniapp-sdk";
+
+// Resolve the best available EIP-1193 provider for this environment.
+async function resolveProvider(): Promise<any | null> {
+  // 1) Real Farcaster mini app host: use the SDK's provider — but guard
+  //    with isInMiniApp() first; without a host bridge these calls hang.
+  try {
+    const inHost = await sdk.isInMiniApp();
+    if (inHost) {
+      const p = await sdk.wallet.getEthereumProvider();
+      if (p) return p;
+    }
+  } catch {}
+
+  // 2) Injected providers (Base app in-app browser, Coinbase Wallet,
+  //    MetaMask mobile dapp browser, desktop extensions, Rabby, ...).
+  const w = window as any;
+  let eth = w.ethereum || w.coinbaseWalletExtension || null;
+  // Some environments expose multiple providers behind window.ethereum.
+  if (eth?.providers?.length) {
+    eth =
+      eth.providers.find((p: any) => p.isCoinbaseWallet || p.isBase) ||
+      eth.providers.find((p: any) => p.isMetaMask) ||
+      eth.providers[0];
+  }
+  return eth;
+}
+
+// Hex-encode a UTF-8 string for personal_sign — some in-app providers
+// (including Base's webview) reject plain-text message params.
+function toHex(str: string): string {
+  const bytes = new TextEncoder().encode(str);
+  let hex = "0x";
+  for (const b of bytes) hex += b.toString(16).padStart(2, "0");
+  return hex;
+}
 
 const SESSION_KEY = "toad_wallet_session";
 
@@ -67,31 +111,47 @@ export default function WalletConnect({
   const connect = async () => {
     setError("");
     setPickerOpen(false);
-    const eth = (window as any).ethereum;
+    setBusy(true);
+    let eth: any = null;
+    try {
+      eth = await resolveProvider();
+    } catch {}
     if (!eth) {
+      setBusy(false);
       const isMobile = /android|iphone|ipad|ipod/i.test(navigator.userAgent);
       if (isMobile) {
         // No injected provider in a plain mobile browser. Deep-link into a
-        // wallet app's dapp browser, where window.ethereum exists.
+        // wallet app's dapp browser, where a provider exists.
         setPickerOpen(true);
       } else {
         setError("No wallet found. Install the MetaMask or Coinbase Wallet browser extension, then reload.");
       }
       return;
     }
-    setBusy(true);
     try {
       const accounts: string[] = await eth.request({ method: "eth_requestAccounts" });
       const address = accounts?.[0];
-      if (!address) throw new Error("no account");
+      if (!address) throw new Error("No account returned by wallet");
 
-      // Fetch a fresh message to sign, then sign it.
+      // Fetch a fresh message to sign, then sign it. The message is
+      // hex-encoded for compatibility with in-app webview providers
+      // (Base app, Coinbase Wallet) that reject plain-text params.
       const msgRes = await fetch(`/api/auth/wallet?address=${address}`);
       const { message } = await msgRes.json();
-      const signature: string = await eth.request({
-        method: "personal_sign",
-        params: [message, address],
-      });
+      let signature: string;
+      try {
+        signature = await eth.request({
+          method: "personal_sign",
+          params: [toHex(message), address],
+        });
+      } catch (signErr: any) {
+        // A few older providers only accept plain text — retry once.
+        if (signErr?.code === 4001) throw signErr;
+        signature = await eth.request({
+          method: "personal_sign",
+          params: [message, address],
+        });
+      }
 
       // Verify server-side and receive the guild identity.
       const res = await fetch("/api/auth/wallet", {
@@ -100,7 +160,7 @@ export default function WalletConnect({
         body: JSON.stringify({ address, message, signature }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "verification failed");
+      if (!res.ok) throw new Error(data.error || "Verification failed");
 
       const identity: WalletIdentity = {
         fid: data.fid,
@@ -113,9 +173,10 @@ export default function WalletConnect({
       } catch {}
       onLogin(identity);
     } catch (e: any) {
-      // 4001 = user rejected the request.
+      // 4001 = user rejected the request; not an error worth showing.
       if (e?.code !== 4001) {
-        setError(e?.message === "verification failed" ? "Verification failed. Try again." : "Couldn't connect. Try again.");
+        const detail = typeof e?.message === "string" && e.message.length < 120 ? e.message : "Unexpected error";
+        setError(`Couldn't connect: ${detail}`);
       }
     } finally {
       setBusy(false);
