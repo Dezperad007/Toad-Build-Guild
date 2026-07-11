@@ -1581,7 +1581,11 @@ function ConfirmDialog({ title = "Delete this?", message, confirmLabel = "DELETE
 // We smart-route per platform: Farcaster casts an @mention, X opens a
 // tweet intent that @mentions them, and ENS/Base names get a copyable
 // invite (you can't DM an arbitrary onchain name).
-const APP_LINK = "https://toad-build-guild.xyz";
+// Universal mini app link: opens the guild INSIDE Base app / Farcaster on
+// mobile (raw domain links just open a plain browser tab). The domain URL
+// is kept for the cast embed, which renders the launchable miniapp card.
+const APP_LINK = "https://farcaster.xyz/miniapps/_IThOuKR0CzL/toad-build-guild";
+const APP_EMBED = "https://toad-build-guild.xyz";
 
 // Detect the platform from the handle the user typed.
 function detectPlatform(raw) {
