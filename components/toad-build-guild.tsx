@@ -57,6 +57,66 @@ const firstUrl = (text) => {
   return m ? (m[0].startsWith("www.") ? `https://${m[0]}` : m[0]) : null;
 };
 
+// Open a URL through the host SDK inside mini apps, new tab on web.
+async function openExternal(url) {
+  try {
+    if (await sdk.isInMiniApp()) { await sdk.actions.openUrl(url); return; }
+  } catch {}
+  window.open(url, "_blank", "noopener,noreferrer");
+}
+
+// Bottom-sheet share menu: cast to Farcaster or post to X.
+// `embedUrl` is what renders as the rich card in the cast / tweet.
+function ShareMenu({ text, embedUrl, onClose }) {
+  const [busy, setBusy] = useState(false);
+
+  const shareFarcaster = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (await sdk.isInMiniApp()) {
+        if (sdk?.actions?.composeCast) {
+          await sdk.actions.composeCast({ text, embeds: [embedUrl] });
+          onClose();
+          return;
+        }
+      }
+    } catch (e) { console.log("[v0] composeCast failed:", e); }
+    await openExternal(`https://warpcast.com/~/compose?text=${encodeURIComponent(text)}&embeds[]=${encodeURIComponent(embedUrl)}`);
+    setBusy(false);
+    onClose();
+  };
+
+  const shareX = async () => {
+    await openExternal(`https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(embedUrl)}`);
+    onClose();
+  };
+
+  return (
+    <div className="overlay" onClick={onClose}>
+      <div className="smodal" onClick={(e) => e.stopPropagation()}>
+        <div className="m-handle" />
+        <div style={{ padding: "0 16px 16px" }}>
+          <div style={{ fontFamily: "Bebas Neue,sans-serif", fontSize: 22, letterSpacing: 2, color: "var(--accent)", marginBottom: 4 }}>SHARE</div>
+          <div style={{ fontSize: 12, color: "var(--text2)", marginBottom: 14, lineHeight: 1.45, overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>
+            {text}
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            <button className="btn-p" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }} onClick={shareFarcaster} disabled={busy}>
+              <svg width="16" height="16" viewBox="0 0 1000 1000" fill="currentColor" aria-hidden="true"><path d="M257 156h486v688h-71V529h-1c-8-87-81-155-171-155s-163 68-171 155h-1v315h-71V156z"/><path d="M129 293l29 98h24v355c-12 0-22 10-22 22v27h-4c-12 0-22 10-22 22v27h248v-27c0-12-10-22-22-22h-4v-27c0-12-10-22-22-22h-26V293H129zM663 746c-12 0-22 10-22 22v27h-4c-12 0-22 10-22 22v27h248v-27c0-12-10-22-22-22h-4v-27c0-12-10-22-22-22V391h24l29-98H637v453h26z"/></svg>
+              {busy ? "OPENING..." : "CAST TO FARCASTER"}
+            </button>
+            <button className="btn-g" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "11px" }} onClick={shareX}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
+              POST TO X
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 const previewFetcher = (url) => fetch(url).then((r) => r.json());
 
 // Rich OG embed card for links shared by trusted builders. Tapping it
@@ -915,7 +975,7 @@ function VoiceRoom({ onClose, profile, room }) {
 }
 
 // ── COMMENTS MODAL ────────────────────────────────────────────
-function CommentsModal({ post, profile, me, onClose, onCommentAdded, getRelativeTime }) {
+function CommentsModal({ post, profile, me, onClose, onCommentAdded, getRelativeTime, apiBase = "/api/posts" }) {
   const [comments, setComments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [input, setInput] = useState("");
@@ -931,7 +991,7 @@ function CommentsModal({ post, profile, me, onClose, onCommentAdded, getRelative
     const snapshot = comments;
     setComments(c => c.filter(x => x.id !== commentId));
     try {
-      const res = await fetch(`/api/posts/${post.id}/comments?commentId=${commentId}`, {
+      const res = await fetch(`${apiBase}/${post.id}/comments?commentId=${commentId}`, {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ actorFid: me?.fid || profile.fid || 0 }),
@@ -953,7 +1013,7 @@ function CommentsModal({ post, profile, me, onClose, onCommentAdded, getRelative
   useEffect(() => {
     const fetchComments = async () => {
       try {
-        const res = await fetch(`/api/posts/${post.id}/comments`);
+        const res = await fetch(`${apiBase}/${post.id}/comments`);
         if (res.ok) {
           const data = await res.json();
           setComments(data);
@@ -975,7 +1035,7 @@ function CommentsModal({ post, profile, me, onClose, onCommentAdded, getRelative
     if (!input.trim() || sending) return;
     setSending(true);
     try {
-      const res = await fetch(`/api/posts/${post.id}/comments`, {
+      const res = await fetch(`${apiBase}/${post.id}/comments`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1102,6 +1162,7 @@ function Feed({ onRoom, profile, me, onCreateRoom, onGoCrew }) {
   const [likedPosts, setLikedPosts] = useState(new Set());
   const [activeComments, setActiveComments] = useState(null); // post id for comments modal
   const [confirmPost, setConfirmPost] = useState(null); // post pending delete confirmation
+ const [sharePost, setSharePost] = useState(null); // post being shared
   const [deleteBusy, setDeleteBusy] = useState(false);
   const trusted = isTrusted(me?.role);
   // A guest is trying to post a link if their compose text contains one.
@@ -1324,7 +1385,7 @@ function Feed({ onRoom, profile, me, onCreateRoom, onGoCrew }) {
             <div style={{display:"flex",gap:4}}>
               <button style={{display:"flex",alignItems:"center",gap:4,background:"none",border:"1px solid transparent",borderRadius:6,padding:"5px 9px",color:likedPosts.has(post.id)?"var(--accent)":"var(--text2)",fontSize:12,cursor:"pointer"}} onClick={()=>handleLike(post.id)}>{likedPosts.has(post.id)?"🐸":"🤍"} {post.likes}</button>
               <button style={{display:"flex",alignItems:"center",gap:4,background:"none",border:"1px solid transparent",borderRadius:6,padding:"5px 9px",color:"var(--text2)",fontSize:12,cursor:"pointer"}} onClick={()=>setActiveComments(post)}>💬 {post.comments}</button>
-              <button style={{display:"flex",alignItems:"center",gap:4,background:"none",border:"1px solid transparent",borderRadius:6,padding:"5px 9px",color:"var(--text2)",fontSize:12,cursor:"pointer"}}>↗ Share</button>
+              <button style={{display:"flex",alignItems:"center",gap:4,background:"none",border:"1px solid transparent",borderRadius:6,padding:"5px 9px",color:"var(--text2)",fontSize:12,cursor:"pointer"}} onClick={()=>setSharePost(post)}>↗ Share</button>
               {(Number(post.fid) === Number(me?.fid) || isArchitect(me?.role)) && (
                 <button title="Delete" style={{display:"flex",alignItems:"center",gap:4,background:"none",border:"1px solid transparent",borderRadius:6,padding:"5px 9px",color:"var(--text2)",fontSize:12,cursor:"pointer",marginLeft:"auto"}} onClick={()=>setConfirmPost(post)}>🗑</button>
               )}
@@ -1341,6 +1402,14 @@ function Feed({ onRoom, profile, me, onCreateRoom, onGoCrew }) {
           onClose={() => setActiveComments(null)}
           onCommentAdded={() => handleCommentAdded(activeComments.id)}
           getRelativeTime={getRelativeTime}
+        />
+      )}
+
+      {sharePost && (
+        <ShareMenu
+          text={`"${sharePost.body.length > 180 ? sharePost.body.slice(0, 180) + "..." : sharePost.body}" — ${sharePost.display_name || sharePost.username || "a builder"} on Toad Build Guild 🐸`}
+          embedUrl={APP_EMBED}
+          onClose={() => setSharePost(null)}
         />
       )}
 
@@ -1645,6 +1714,250 @@ function ConfirmDialog({ title = "Delete this?", message, confirmLabel = "DELETE
         </div>
       </div>
     </div>
+  );
+}
+
+// ── BUILDER SHOWCASE ──────────────────────────────────────────
+// Trusted builders show off their apps/games. Each build is a URL whose
+// OG embed renders as a card, grouped under the builder's banner.
+// Everyone can react and comment on a specific build.
+function Showcase({ profile, me, onGoCrew }) {
+  const getRelativeTime = (dateStr) => {
+    const now = new Date();
+    const date = new Date(dateStr);
+    const diffSec = Math.floor((now - date) / 1000);
+    const diffMin = Math.floor(diffSec / 60);
+    const diffHr = Math.floor(diffMin / 60);
+    const diffDay = Math.floor(diffHr / 24);
+    if (diffSec < 60) return "now";
+    if (diffMin < 60) return `${diffMin}m ago`;
+    if (diffHr < 24) return `${diffHr}h ago`;
+    return `${diffDay}d ago`;
+  };
+  const [builds, setBuilds] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [title, setTitle] = useState("");
+  const [url, setUrl] = useState("");
+  const [desc, setDesc] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+  const [likedBuilds, setLikedBuilds] = useState(new Set());
+  const [activeComments, setActiveComments] = useState(null);
+  const [confirmBuild, setConfirmBuild] = useState(null);
+  const [shareBuild, setShareBuild] = useState(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const trusted = isTrusted(me?.role);
+
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("toad_showcase_likes") || "[]");
+      setLikedBuilds(new Set(saved));
+    } catch {}
+    const load = async () => {
+      try {
+        const res = await fetch("/api/showcase");
+        if (res.ok) setBuilds(await res.json());
+      } catch (e) {
+        console.log("[v0] Error loading showcase:", e);
+      } finally {
+        setLoading(false);
+      }
+    };
+    load();
+  }, []);
+
+  const submit = async () => {
+    if (!title.trim() || !url.trim() || submitting) return;
+    setSubmitting(true);
+    setSubmitError("");
+    try {
+      const res = await fetch("/api/showcase", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fid: me?.fid || profile.fid || 0,
+          username: profile.username || profile.name,
+          display_name: profile.name,
+          pfp_url: profile.photo,
+          rank: profile.rank || me?.rank || "SPAWN",
+          title: title.trim(),
+          url: url.trim(),
+          description: desc.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setBuilds((b) => [data, ...b]);
+        setTitle(""); setUrl(""); setDesc("");
+      } else {
+        setSubmitError(data.error || "Couldn't submit. Try again.");
+      }
+    } catch {
+      setSubmitError("Couldn't submit. Try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const like = async (build) => {
+    const isLiked = likedBuilds.has(build.id);
+    const next = new Set(likedBuilds);
+    isLiked ? next.delete(build.id) : next.add(build.id);
+    setLikedBuilds(next);
+    try { localStorage.setItem("toad_showcase_likes", JSON.stringify([...next])); } catch {}
+    setBuilds((bs) => bs.map((x) => x.id === build.id ? { ...x, likes: Math.max(0, (x.likes || 0) + (isLiked ? -1 : 1)) } : x));
+    try {
+      await fetch(`/api/showcase/${build.id}/like`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ liked: !isLiked }),
+      });
+    } catch (e) { console.log("[v0] Error liking build:", e); }
+  };
+
+  const remove = async (buildId) => {
+    setDeleteBusy(true);
+    const snapshot = builds;
+    setBuilds((bs) => bs.filter((x) => x.id !== buildId));
+    try {
+      const res = await fetch(`/api/showcase/${buildId}`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ actorFid: me?.fid || profile.fid || 0 }),
+      });
+      if (!res.ok) setBuilds(snapshot);
+    } catch {
+      setBuilds(snapshot);
+    } finally {
+      setDeleteBusy(false);
+      setConfirmBuild(null);
+    }
+  };
+
+  // Group builds under each builder's banner, newest builder activity first.
+  const groups = [];
+  const byFid = new Map();
+  for (const b of builds) {
+    if (!byFid.has(b.fid)) {
+      const g = { fid: b.fid, name: b.display_name || b.username || "Builder", pfp: b.pfp_url, rank: b.rank || "SPAWN", items: [] };
+      byFid.set(b.fid, g);
+      groups.push(g);
+    }
+    byFid.get(b.fid).items.push(b);
+  }
+
+  return (
+    <>
+      <div className="sec-hdr">BUILDER SHOWCASE</div>
+
+      {trusted ? (
+        <div className="card" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          <div style={{ fontSize: 13, fontWeight: 600 }}>Show off your build</div>
+          <input className="name-inp" placeholder="App or game name" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80}/>
+          <input className="name-inp" placeholder="https://your-app.xyz" value={url} onChange={(e) => setUrl(e.target.value)} inputMode="url"/>
+          <textarea className="name-inp" style={{ resize: "none", minHeight: 48, fontFamily: "DM Sans,sans-serif" }} placeholder="One-liner about it (optional)" value={desc} onChange={(e) => setDesc(e.target.value)} maxLength={200}/>
+          {submitError && <div style={{ fontSize: 11, color: "var(--danger)" }}>{submitError}</div>}
+          <button className="btn-p" style={{ opacity: (!title.trim() || !url.trim() || submitting) ? 0.5 : 1 }} onClick={submit} disabled={submitting}>
+            {submitting ? "..." : "+ SHOWCASE IT"}
+          </button>
+        </div>
+      ) : (
+        <div className="card" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+          <div style={{ fontSize: 12, color: "var(--text2)", lineHeight: 1.5 }}>🔒 Showcasing builds is for trusted toads. Everyone can react & comment.</div>
+          <button className="btn-g" style={{ fontSize: 10, borderColor: "var(--accent)", color: "var(--accent)", whiteSpace: "nowrap" }} onClick={onGoCrew}>GET VETTED</button>
+        </div>
+      )}
+
+      {loading ? (
+        <div style={{ textAlign: "center", padding: "40px 20px", background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 12 }}>
+          <div style={{ fontSize: 24, marginBottom: 12, animation: "pulse 1.5s infinite" }}>🐸</div>
+          <div style={{ fontSize: 13, color: "var(--text2)" }}>Loading builds...</div>
+        </div>
+      ) : groups.length === 0 ? (
+        <div style={{ textAlign: "center", padding: "40px 20px", background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 12 }}>
+          <div style={{ fontSize: 40, marginBottom: 12 }}>🕹️</div>
+          <div style={{ fontFamily: "Bebas Neue,sans-serif", fontSize: 18, color: "var(--accent)", letterSpacing: 1, marginBottom: 8 }}>NO BUILDS YET</div>
+          <div style={{ fontSize: 13, color: "var(--text2)", lineHeight: 1.5 }}>Trusted builders: be the first to show off your app or game</div>
+        </div>
+      ) : (
+        groups.map((g) => (
+          <div key={g.fid} style={{ marginBottom: 16 }}>
+            {/* Builder banner */}
+            <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", background: "linear-gradient(135deg, var(--surface), var(--surface2))", border: "1px solid var(--border)", borderRadius: "12px 12px 0 0", borderBottom: "none" }}>
+              <div style={{ width: 34, height: 34, borderRadius: "50%", background: "#0a1a2a", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 15, overflow: "hidden", border: "2px solid var(--accent)", flexShrink: 0 }}>
+                {g.pfp ? <img src={g.pfp} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }}/> : "🐸"}
+              </div>
+              <div style={{ flex: 1 }}>
+                <div style={{ fontSize: 13, fontWeight: 700, display: "flex", alignItems: "center", gap: 6 }}>
+                  {g.name}
+                  <span className={`rank-chip r-${g.rank.toLowerCase()}`} style={{ fontSize: 9 }}>{g.rank}</span>
+                </div>
+                <div style={{ fontSize: 10, color: "var(--text2)", fontFamily: "Space Mono,monospace", letterSpacing: 1 }}>
+                  {g.items.length} BUILD{g.items.length === 1 ? "" : "S"}
+                </div>
+              </div>
+            </div>
+            {/* Builds under the banner */}
+            <div style={{ border: "1px solid var(--border)", borderRadius: "0 0 12px 12px", overflow: "hidden" }}>
+              {g.items.map((b, i) => (
+                <div key={b.id} style={{ padding: "12px 14px", background: "var(--surface)", borderTop: i === 0 ? "none" : "1px solid var(--border)" }}>
+                  <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8 }}>
+                    <div style={{ fontSize: 14, fontWeight: 700 }}>{b.title}</div>
+                    <span style={{ fontSize: 10, color: "var(--text2)", fontFamily: "Space Mono,monospace", whiteSpace: "nowrap" }}>{getRelativeTime(b.created_at)}</span>
+                  </div>
+                  {b.description && <div style={{ fontSize: 12.5, color: "var(--text2)", lineHeight: 1.45, marginTop: 2 }}>{b.description}</div>}
+                  <LinkEmbed url={b.url}/>
+                  <div style={{ display: "flex", gap: 4, marginTop: 8 }}>
+                    <button style={{ display: "flex", alignItems: "center", gap: 4, background: "none", border: "1px solid transparent", borderRadius: 6, padding: "5px 9px", color: likedBuilds.has(b.id) ? "var(--accent)" : "var(--text2)", fontSize: 12, cursor: "pointer" }} onClick={() => like(b)}>
+                      {likedBuilds.has(b.id) ? "🐸" : "🤍"} {b.likes || 0}
+                    </button>
+                    <button style={{ display: "flex", alignItems: "center", gap: 4, background: "none", border: "1px solid transparent", borderRadius: 6, padding: "5px 9px", color: "var(--text2)", fontSize: 12, cursor: "pointer" }} onClick={() => setActiveComments(b)}>
+                      💬 {b.comments || 0}
+                    </button>
+                    <button style={{ display: "flex", alignItems: "center", gap: 4, background: "none", border: "1px solid transparent", borderRadius: 6, padding: "5px 9px", color: "var(--text2)", fontSize: 12, cursor: "pointer" }} onClick={() => setShareBuild(b)}>
+                      ↗ Share
+                    </button>
+                    {(Number(b.fid) === Number(me?.fid) || isArchitect(me?.role)) && (
+                      <button title="Remove" style={{ display: "flex", alignItems: "center", gap: 4, background: "none", border: "1px solid transparent", borderRadius: 6, padding: "5px 9px", color: "var(--text2)", fontSize: 12, cursor: "pointer", marginLeft: "auto" }} onClick={() => setConfirmBuild(b)}>🗑</button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))
+      )}
+
+      {activeComments && (
+        <CommentsModal
+          post={{ ...activeComments, body: activeComments.title + (activeComments.description ? ` — ${activeComments.description}` : "") }}
+          profile={profile}
+          me={me}
+          apiBase="/api/showcase"
+          onClose={() => setActiveComments(null)}
+          onCommentAdded={() => setBuilds((bs) => bs.map((x) => x.id === activeComments.id ? { ...x, comments: (x.comments || 0) + 1 } : x))}
+          getRelativeTime={getRelativeTime}
+        />
+      )}
+
+      {shareBuild && (
+        <ShareMenu
+          text={`${shareBuild.title} — built by ${shareBuild.display_name || shareBuild.username || "a builder"} from Toad Build Guild 🐸`}
+          embedUrl={shareBuild.url}
+          onClose={() => setShareBuild(null)}
+        />
+      )}
+
+      {confirmBuild && (
+        <ConfirmDialog
+          title="REMOVE BUILD?"
+          message="This build will be removed from the showcase along with its comments. This can't be undone."
+          busy={deleteBusy}
+          onConfirm={() => remove(confirmBuild.id)}
+          onCancel={() => setConfirmBuild(null)}
+        />
+      )}
+    </>
   );
 }
 
@@ -2349,6 +2662,7 @@ export default function App() {
         <div className="content">
           {tab==="feed"  && <Feed  onRoom={()=>setShowRoom(true)} profile={profile} me={me} onCreateRoom={()=>setShowCreateRoom(true)} onGoCrew={()=>setTab("crew")}/>}
           {tab==="board" && <Board me={me}/>}
+          {tab==="apps"  && <Showcase profile={profile} me={me} onGoCrew={()=>setTab("crew")}/>}
           {tab==="rooms" && <Rooms onRoom={()=>setShowRoom(true)} me={me} onGoCrew={()=>setTab("crew")}/>}
           {tab==="crew"  && <Crew me={me} profile={profile} onMeChanged={()=>syncMe(profile.fid?profile:profile)}/>}
         </div>
@@ -2357,6 +2671,7 @@ export default function App() {
           {[
             {id:"feed",  icon:"📡", label:"FEED"},
             {id:"board", icon:"📋", label:"BOARD", badge:pending},
+            {id:"apps",  icon:"🕹️", label:"APPS"},
             {id:"rooms", icon:"🎙️", label:"ROOMS"},
             {id:"crew",  icon:"TOAD", label:"CREW"},
           ].map(n=>(
