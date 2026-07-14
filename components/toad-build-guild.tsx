@@ -51,6 +51,127 @@ function Linkify({ text }) {
   });
 }
 
+// Emoji palette for reactions across the app (feed + showcase).
+const REACTION_EMOJIS = ["🐸", "🔥", "❤️", "❤️‍🔥", "👍", "🤝", "😁", "🫡", "🎮", "🌀", "🔺", "🍃", "▶️"];
+
+// Reusable reaction bar with an emoji picker. Self-contained: it tracks the
+// current user's chosen emoji in localStorage (keyed by `storageKey`) and
+// optimistically updates counts, then reconciles with the server response.
+// `reactions` is a { emoji: count } map; `apiBase` is e.g. "/api/posts".
+function ReactionBar({ id, apiBase, reactions: initial, storageKey }) {
+  const [reactions, setReactions] = useState(initial || {});
+  const [mine, setMine] = useState(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const barRef = useRef(null);
+
+  useEffect(() => { setReactions(initial || {}); }, [initial]);
+
+  useEffect(() => {
+    try {
+      const map = JSON.parse(localStorage.getItem(storageKey) || "{}");
+      setMine(map[id] || null);
+    } catch {}
+  }, [id, storageKey]);
+
+  useEffect(() => {
+    if (!pickerOpen) return;
+    const close = (e) => { if (barRef.current && !barRef.current.contains(e.target)) setPickerOpen(false); };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("touchstart", close);
+    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("touchstart", close); };
+  }, [pickerOpen]);
+
+  const react = async (emoji) => {
+    const prev = mine;
+    const next = prev === emoji ? null : emoji; // tapping your current one removes it
+    setPickerOpen(false);
+
+    // Optimistic update.
+    setReactions((r) => {
+      const c = { ...r };
+      if (prev && c[prev]) c[prev] = Math.max(0, c[prev] - 1);
+      if (next) c[next] = (c[next] || 0) + 1;
+      for (const k of Object.keys(c)) if (!c[k]) delete c[k];
+      return c;
+    });
+    setMine(next);
+    try {
+      const map = JSON.parse(localStorage.getItem(storageKey) || "{}");
+      if (next) map[id] = next; else delete map[id];
+      localStorage.setItem(storageKey, JSON.stringify(map));
+    } catch {}
+
+    try {
+      const res = await fetch(`${apiBase}/${id}/like`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ emoji: next, prev }),
+      });
+      if (res.ok) {
+        const d = await res.json();
+        if (d.reactions) setReactions(d.reactions);
+      }
+    } catch (e) { console.log("[v0] Error reacting:", e); }
+  };
+
+  // Sort shown chips by count desc, keep only positive ones.
+  const chips = Object.entries(reactions).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+
+  return (
+    <div ref={barRef} style={{ position: "relative", display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
+      <button
+        onClick={() => setPickerOpen((o) => !o)}
+        title="React"
+        style={{ display: "flex", alignItems: "center", gap: 3, background: "none", border: "1px solid var(--border)", borderRadius: 20, padding: "4px 9px", color: "var(--text2)", fontSize: 13, cursor: "pointer", lineHeight: 1 }}
+      >
+        <span style={{ fontSize: 14 }}>☺</span><span style={{ fontSize: 11 }}>+</span>
+      </button>
+      {chips.map(([emoji, n]) => (
+        <button
+          key={emoji}
+          onClick={() => react(emoji)}
+          style={{
+            display: "flex", alignItems: "center", gap: 4, borderRadius: 20, padding: "4px 9px",
+            fontSize: 13, cursor: "pointer", lineHeight: 1,
+            background: mine === emoji ? "color-mix(in srgb, var(--accent) 22%, transparent)" : "var(--surface2)",
+            border: `1px solid ${mine === emoji ? "var(--accent)" : "var(--border)"}`,
+            color: mine === emoji ? "var(--accent)" : "var(--text)",
+          }}
+        >
+          <span>{emoji}</span>
+          <span style={{ fontSize: 11, fontFamily: "Space Mono,monospace" }}>{n}</span>
+        </button>
+      ))}
+
+      {pickerOpen && (
+        <div
+          style={{
+            position: "absolute", bottom: "calc(100% + 6px)", left: 0, zIndex: 70,
+            display: "flex", flexWrap: "wrap", gap: 2, maxWidth: 236, padding: 6,
+            background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 12,
+            boxShadow: "0 8px 24px rgba(0,0,0,.45)",
+          }}
+        >
+          {REACTION_EMOJIS.map((emoji) => (
+            <button
+              key={emoji}
+              onClick={() => react(emoji)}
+              style={{
+                width: 32, height: 32, display: "flex", alignItems: "center", justifyContent: "center",
+                fontSize: 17, borderRadius: 8, cursor: "pointer",
+                background: mine === emoji ? "color-mix(in srgb, var(--accent) 22%, transparent)" : "none",
+                border: `1px solid ${mine === emoji ? "var(--accent)" : "transparent"}`,
+              }}
+            >
+              {emoji}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // First URL in a text body, if any — used to render an embed card.
 const firstUrl = (text) => {
   const m = (text || "").match(/(https?:\/\/[^\s<>"]+|www\.[^\s<>"]+)/);
@@ -121,24 +242,57 @@ const previewFetcher = (url) => fetch(url).then((r) => r.json());
 
 // Rich OG embed card for links shared by trusted builders. Tapping it
 // opens the site (via the host SDK inside mini apps, new tab on web).
-function LinkEmbed({ url }) {
+function LinkEmbed({ url, variant = "full" }) {
   const { data } = useSWRImmutable(
-    url ? `/api/link-preview?url=${encodeURIComponent(url)}` : null,
-    previewFetcher
+  url ? `/api/link-preview?url=${encodeURIComponent(url)}` : null,
+  previewFetcher
   );
   if (!data || (!data.title && !data.image)) return null;
-
+  
   const open = async (e) => {
-    e.stopPropagation();
-    e.preventDefault();
-    try {
-      if (await sdk.isInMiniApp()) { await sdk.actions.openUrl(url); return; }
-    } catch {}
-    window.open(url, "_blank", "noopener,noreferrer");
+  e.stopPropagation();
+  e.preventDefault();
+  try {
+  if (await sdk.isInMiniApp()) { await sdk.actions.openUrl(url); return; }
+  } catch {}
+  window.open(url, "_blank", "noopener,noreferrer");
   };
-
+  
   let host = "";
   try { host = new URL(url).hostname.replace(/^www\./, ""); } catch {}
+
+  // Compact thumbnail: image-only hero for grid cards (showcase).
+  if (variant === "thumb") {
+    return (
+      <div
+        onClick={open}
+        role="link"
+        tabIndex={0}
+        onKeyDown={(e) => { if (e.key === "Enter") open(e); }}
+        style={{
+          position: "relative", aspectRatio: "16 / 10", borderRadius: 10,
+          overflow: "hidden", cursor: "pointer", background: "var(--surface2)",
+          border: "1px solid var(--border)",
+        }}
+      >
+        {data.image ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={data.image || "/placeholder.svg"}
+            alt={data.title || host}
+            loading="lazy"
+            style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+            onError={(e) => { e.currentTarget.style.display = "none"; }}
+          />
+        ) : (
+          <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 28 }}>🕹️</div>
+        )}
+        <div style={{ position: "absolute", right: 6, bottom: 6, background: "rgba(0,0,0,.6)", color: "#fff", fontSize: 10, fontWeight: 700, padding: "3px 7px", borderRadius: 6, backdropFilter: "blur(4px)", display: "flex", alignItems: "center", gap: 4 }}>
+          ▶ OPEN
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -1159,8 +1313,7 @@ function Feed({ onRoom, profile, me, onCreateRoom, onGoCrew }) {
   const [loading, setLoading] = useState(true);
   const [posting, setPosting] = useState(false);
   const [postError, setPostError] = useState("");
-  const [likedPosts, setLikedPosts] = useState(new Set());
-  const [activeComments, setActiveComments] = useState(null); // post id for comments modal
+   const [activeComments, setActiveComments] = useState(null); // post id for comments modal
   const [confirmPost, setConfirmPost] = useState(null); // post pending delete confirmation
  const [sharePost, setSharePost] = useState(null); // post being shared
   const [deleteBusy, setDeleteBusy] = useState(false);
@@ -1275,31 +1428,6 @@ function Feed({ onRoom, profile, me, onCreateRoom, onGoCrew }) {
   };
 
   // Handle like
-  const handleLike = async (postId) => {
-    const isLiked = likedPosts.has(postId);
-    const newLiked = new Set(likedPosts);
-    if (isLiked) {
-      newLiked.delete(postId);
-    } else {
-      newLiked.add(postId);
-    }
-    setLikedPosts(newLiked);
-    
-    // Update UI optimistically
-    setPosts(p => p.map(x => x.id === postId ? { ...x, likes: x.likes + (isLiked ? -1 : 1) } : x));
-    
-    // Update in database
-    try {
-      await fetch(`/api/posts/${postId}/like`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ liked: !isLiked }),
-      });
-    } catch (e) {
-      console.log("[v0] Error updating like:", e);
-    }
-  };
-
   return (
     <>
       <div className="live-banner">
@@ -1382,8 +1510,8 @@ function Feed({ onRoom, profile, me, onCreateRoom, onGoCrew }) {
             <div style={{fontSize:14,lineHeight:1.55,color:"var(--text)",marginBottom:12}}><Linkify text={post.body}/>
             {firstUrl(post.body) && <LinkEmbed url={firstUrl(post.body)}/>}</div>
             {post.has_image&&<div style={{borderRadius:8,border:"1px solid var(--border)",marginBottom:12,overflow:"hidden"}}><CanvasImg draw={post.image_type==="terminal"?drawTerminal:drawPixels}/></div>}
-            <div style={{display:"flex",gap:4}}>
-              <button style={{display:"flex",alignItems:"center",gap:4,background:"none",border:"1px solid transparent",borderRadius:6,padding:"5px 9px",color:likedPosts.has(post.id)?"var(--accent)":"var(--text2)",fontSize:12,cursor:"pointer"}} onClick={()=>handleLike(post.id)}>{likedPosts.has(post.id)?"🐸":"🤍"} {post.likes}</button>
+            <div style={{display:"flex",gap:4,alignItems:"center"}}>
+              <ReactionBar id={post.id} apiBase="/api/posts" reactions={post.reactions} storageKey="toad_post_reactions"/>
               <button style={{display:"flex",alignItems:"center",gap:4,background:"none",border:"1px solid transparent",borderRadius:6,padding:"5px 9px",color:"var(--text2)",fontSize:12,cursor:"pointer"}} onClick={()=>setActiveComments(post)}>💬 {post.comments}</button>
               <button style={{display:"flex",alignItems:"center",gap:4,background:"none",border:"1px solid transparent",borderRadius:6,padding:"5px 9px",color:"var(--text2)",fontSize:12,cursor:"pointer"}} onClick={()=>setSharePost(post)}>↗ Share</button>
               {(Number(post.fid) === Number(me?.fid) || isArchitect(me?.role)) && (
@@ -1741,7 +1869,6 @@ function Showcase({ profile, me, onGoCrew }) {
   const [desc, setDesc] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
-  const [likedBuilds, setLikedBuilds] = useState(new Set());
   const [activeComments, setActiveComments] = useState(null);
   const [confirmBuild, setConfirmBuild] = useState(null);
   const [shareBuild, setShareBuild] = useState(null);
@@ -1749,10 +1876,6 @@ function Showcase({ profile, me, onGoCrew }) {
   const trusted = isTrusted(me?.role);
 
   useEffect(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem("toad_showcase_likes") || "[]");
-      setLikedBuilds(new Set(saved));
-    } catch {}
     const load = async () => {
       try {
         const res = await fetch("/api/showcase");
@@ -1797,22 +1920,6 @@ function Showcase({ profile, me, onGoCrew }) {
     } finally {
       setSubmitting(false);
     }
-  };
-
-  const like = async (build) => {
-    const isLiked = likedBuilds.has(build.id);
-    const next = new Set(likedBuilds);
-    isLiked ? next.delete(build.id) : next.add(build.id);
-    setLikedBuilds(next);
-    try { localStorage.setItem("toad_showcase_likes", JSON.stringify([...next])); } catch {}
-    setBuilds((bs) => bs.map((x) => x.id === build.id ? { ...x, likes: Math.max(0, (x.likes || 0) + (isLiked ? -1 : 1)) } : x));
-    try {
-      await fetch(`/api/showcase/${build.id}/like`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ liked: !isLiked }),
-      });
-    } catch (e) { console.log("[v0] Error liking build:", e); }
   };
 
   const remove = async (buildId) => {
@@ -1897,29 +2004,22 @@ function Showcase({ profile, me, onGoCrew }) {
                 </div>
               </div>
             </div>
-            {/* Builds under the banner */}
-            <div style={{ border: "1px solid var(--border)", borderRadius: "0 0 12px 12px", overflow: "hidden" }}>
-              {g.items.map((b, i) => (
-                <div key={b.id} style={{ padding: "12px 14px", background: "var(--surface)", borderTop: i === 0 ? "none" : "1px solid var(--border)" }}>
-                  <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8 }}>
-                    <div style={{ fontSize: 14, fontWeight: 700 }}>{b.title}</div>
-                    <span style={{ fontSize: 10, color: "var(--text2)", fontFamily: "Space Mono,monospace", whiteSpace: "nowrap" }}>{getRelativeTime(b.created_at)}</span>
-                  </div>
-                  {b.description && <div style={{ fontSize: 12.5, color: "var(--text2)", lineHeight: 1.45, marginTop: 2 }}>{b.description}</div>}
-                  <LinkEmbed url={b.url}/>
-                  <div style={{ display: "flex", gap: 4, marginTop: 8 }}>
-                    <button style={{ display: "flex", alignItems: "center", gap: 4, background: "none", border: "1px solid transparent", borderRadius: 6, padding: "5px 9px", color: likedBuilds.has(b.id) ? "var(--accent)" : "var(--text2)", fontSize: 12, cursor: "pointer" }} onClick={() => like(b)}>
-                      {likedBuilds.has(b.id) ? "🐸" : "🤍"} {b.likes || 0}
-                    </button>
-                    <button style={{ display: "flex", alignItems: "center", gap: 4, background: "none", border: "1px solid transparent", borderRadius: 6, padding: "5px 9px", color: "var(--text2)", fontSize: 12, cursor: "pointer" }} onClick={() => setActiveComments(b)}>
-                      💬 {b.comments || 0}
-                    </button>
-                    <button style={{ display: "flex", alignItems: "center", gap: 4, background: "none", border: "1px solid transparent", borderRadius: 6, padding: "5px 9px", color: "var(--text2)", fontSize: 12, cursor: "pointer" }} onClick={() => setShareBuild(b)}>
-                      ↗ Share
-                    </button>
+            {/* Builds under the banner — compact 2-column grid */}
+            <div style={{ background: "var(--surface)", border: "1px solid var(--border)", borderTop: "none", borderRadius: "0 0 12px 12px", padding: 10, display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 10 }}>
+              {g.items.map((b) => (
+                <div key={b.id} style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
+                  <LinkEmbed url={b.url} variant="thumb"/>
+                  <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 6 }}>
+                    <div style={{ fontSize: 13, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>{b.title}</div>
                     {(Number(b.fid) === Number(me?.fid) || isArchitect(me?.role)) && (
-                      <button title="Remove" style={{ display: "flex", alignItems: "center", gap: 4, background: "none", border: "1px solid transparent", borderRadius: 6, padding: "5px 9px", color: "var(--text2)", fontSize: 12, cursor: "pointer", marginLeft: "auto" }} onClick={() => setConfirmBuild(b)}>🗑</button>
+                      <button title="Remove" style={{ background: "none", border: "none", color: "var(--text2)", fontSize: 12, cursor: "pointer", flexShrink: 0, padding: 0 }} onClick={() => setConfirmBuild(b)}>🗑</button>
                     )}
+                  </div>
+                  {b.description && <div style={{ fontSize: 11.5, color: "var(--text2)", lineHeight: 1.4, overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>{b.description}</div>}
+                  <div style={{ display: "flex", alignItems: "center", gap: 4, marginTop: "auto", flexWrap: "wrap" }}>
+                    <ReactionBar id={b.id} apiBase="/api/showcase" reactions={b.reactions} storageKey="toad_showcase_reactions"/>
+                    <button style={{ display: "flex", alignItems: "center", gap: 3, background: "none", border: "1px solid transparent", borderRadius: 6, padding: "4px 6px", color: "var(--text2)", fontSize: 12, cursor: "pointer" }} onClick={() => setActiveComments(b)}>💬 {b.comments || 0}</button>
+                    <button title="Share" style={{ display: "flex", alignItems: "center", background: "none", border: "1px solid transparent", borderRadius: 6, padding: "4px 6px", color: "var(--text2)", fontSize: 12, cursor: "pointer" }} onClick={() => setShareBuild(b)}>↗</button>
                   </div>
                 </div>
               ))}
