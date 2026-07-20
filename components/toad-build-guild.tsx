@@ -146,8 +146,8 @@ function ReactionBar({ id, apiBase, reactions: initial, storageKey }) {
       {pickerOpen && (
         <div
           style={{
-            position: "absolute", bottom: "calc(100% + 6px)", left: 0, zIndex: 70,
-            display: "flex", flexWrap: "wrap", gap: 2, maxWidth: 236, padding: 6,
+            position: "fixed", bottom: 80, left: 16, right: 16, zIndex: 70,
+            display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 4, padding: 8,
             background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 12,
             boxShadow: "0 8px 24px rgba(0,0,0,.45)",
           }}
