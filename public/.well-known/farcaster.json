@@ -22,11 +22,11 @@
     ],
     "primaryCategory": "social",
     "tags": ["builders", "social", "collab", "onchain", "community"],
-    "heroImageUrl": "https://toad-build-guild.xyz/hero.png",
+    "heroImageUrl": "https://toad-build-guild.xyz/share-card-blue.png",
     "tagline": "Ship together, get vetted",
     "ogTitle": "Toad Build Guild",
     "ogDescription": "Join the guild of onchain builders. Ship, get vetted, and collaborate in live rooms.",
-    "ogImageUrl": "https://toad-build-guild.xyz/og.png",
+    "ogImageUrl": "https://toad-build-guild.xyz/share-card-blue.png",
     "castShareUrl": "https://toad-build-guild.xyz"
   },
   "frame": {
@@ -47,11 +47,11 @@
     ],
     "primaryCategory": "social",
     "tags": ["builders", "social", "collab", "onchain", "community"],
-    "heroImageUrl": "https://toad-build-guild.xyz/hero.png",
+    "heroImageUrl": "https://toad-build-guild.xyz/share-card-blue.png",
     "tagline": "Ship together, get vetted",
     "ogTitle": "Toad Build Guild",
     "ogDescription": "Join the guild of onchain builders. Ship, get vetted, and collaborate in live rooms.",
-    "ogImageUrl": "https://toad-build-guild.xyz/og.png",
+    "ogImageUrl": "https://toad-build-guild.xyz/share-card-blue.png",
     "castShareUrl": "https://toad-build-guild.xyz"
   }
 }

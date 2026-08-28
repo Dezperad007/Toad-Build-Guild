@@ -38,7 +38,7 @@ export const metadata: Metadata = {
     siteName: 'Toad Build Guild',
     images: [
       {
-        url: 'https://toad-build-guild.xyz/share-card.png',
+        url: `${APP_URL}/share-card-blue.png`,
         width: 1200,
         height: 630,
         alt: 'Toad Build Guild — Ship together. Get vetted.',
@@ -51,11 +51,11 @@ export const metadata: Metadata = {
     card: 'summary_large_image',
     title: 'Toad Build Guild',
     description: 'A social guild for onchain builders. Ship together, get vetted.',
-    images: ['https://toad-build-guild.xyz/share-card.png'],
+    images: [`${APP_URL}/share-card-blue.png`],
   },
   icons: {
-    icon: '/icon.jpg',
-    apple: '/icon.jpg',
+    icon: '/icon.png',
+    apple: '/icon.png',
   },
   other: {
     // Mini App embed (new format). This is what makes the home URL render
